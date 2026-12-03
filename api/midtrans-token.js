@@ -48,9 +48,14 @@ module.exports = async (req, res) => {
       const detail =
         (Array.isArray(data.error_messages) && data.error_messages.join(', ')) ||
         data.status_message || data.message || data.error || 'tanpa keterangan';
+      // Info diagnosa yang aman (BUKAN isi key): awalan, panjang, dan karakter aneh.
+      const raw = process.env.MIDTRANS_SERVER_KEY || '';
+      const keyInfo = ' [key terbaca: awalan "' + serverKey.slice(0, 11) + '", panjang ' + serverKey.length +
+        (raw !== raw.trim() ? ', ADA SPASI/ENTER di ujung' : '') +
+        (/["']/.test(serverKey) ? ', ADA TANDA KUTIP' : '') + ']';
       return res.status(502).json({
         error: 'Midtrans menolak transaksi (HTTP ' + r.status + '): ' + detail +
-          ' [mode: ' + (isProd ? 'production' : 'sandbox') + ']'
+          ' [mode: ' + (isProd ? 'production' : 'sandbox') + ']' + (r.status === 401 ? keyInfo : '')
       });
     }
     return res.status(200).json({ token: data.token, redirect_url: data.redirect_url });
