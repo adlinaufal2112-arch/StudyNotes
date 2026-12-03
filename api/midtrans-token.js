@@ -10,7 +10,7 @@ module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const serverKey = process.env.MIDTRANS_SERVER_KEY;
+  const serverKey = (process.env.MIDTRANS_SERVER_KEY || '').trim();
   if (!serverKey) return res.status(500).json({ error: 'MIDTRANS_SERVER_KEY belum diset di server.' });
   const isProd = process.env.MIDTRANS_IS_PRODUCTION === 'true';
 
@@ -45,7 +45,13 @@ module.exports = async (req, res) => {
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok || !data.token) {
-      return res.status(502).json({ error: (data.error_messages && data.error_messages.join(', ')) || 'Midtrans menolak transaksi.' });
+      const detail =
+        (Array.isArray(data.error_messages) && data.error_messages.join(', ')) ||
+        data.status_message || data.message || data.error || 'tanpa keterangan';
+      return res.status(502).json({
+        error: 'Midtrans menolak transaksi (HTTP ' + r.status + '): ' + detail +
+          ' [mode: ' + (isProd ? 'production' : 'sandbox') + ']'
+      });
     }
     return res.status(200).json({ token: data.token, redirect_url: data.redirect_url });
   } catch (e) {
