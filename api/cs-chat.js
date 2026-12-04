@@ -71,8 +71,10 @@ module.exports = async (req, res) => {
 
   const primary = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
   const backup = process.env.GEMINI_BACKUP_MODEL || 'gemini-3.1-flash-lite';
-  // Urutan percobaan: utama -> cadangan -> utama lagi. Server Gemini kadang sibuk (503/429).
-  const attempts = [primary, backup, primary];
+  // Urutan percobaan: utama -> cadangan. Tiap model dibatasi waktu supaya tidak menggantung
+  // (server Gemini kadang sibuk/lambat). Total terburuk sekitar 17 detik.
+  const attempts = [primary, backup];
+  const PER_TRY_MS = 8000;
   const payload = JSON.stringify({
     systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
     contents: messages.map((m) => ({
@@ -87,10 +89,17 @@ module.exports = async (req, res) => {
   for (let i = 0; i < attempts.length; i++) {
     const model = attempts[i];
     try {
-      const r = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
-        { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey }, body: payload }
-      );
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), PER_TRY_MS);
+      let r;
+      try {
+        r = await fetch(
+          'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
+          { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey }, body: payload, signal: ctrl.signal }
+        );
+      } finally {
+        clearTimeout(timer);
+      }
       if (r.ok) {
         const data = await r.json();
         const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
