@@ -3920,7 +3920,7 @@
       const fallback = () => ({ text: generateCustomerServiceReply(userText, session), ai: false });
       if (Date.now() < csAiDisabledUntil) return fallback();
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 28000);
+      const timer = setTimeout(() => ctrl.abort(), 22000);
       try {
         const resp = await fetch(CS_AI_ENDPOINT, {
           method: 'POST',
