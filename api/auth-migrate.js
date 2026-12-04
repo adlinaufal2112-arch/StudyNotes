@@ -21,6 +21,7 @@ try {
 }
 
 const DEFAULT_ADMINS = ['adlinaufal2112@gmail.com', 'bungamega121@gmail.com'];
+const ADMIN_NAMES = { 'adlinaufal2112@gmail.com': 'Adli Naufal (Super Admin)', 'bungamega121@gmail.com': 'Bunga Mega (Admin)' };
 // Kata sandi demo yang pernah tertulis di source HTML. Akun dengan kata sandi ini TIDAK dibawa ke Firebase Auth.
 const KNOWN_PUBLIC_PASSWORDS = ['AdminStudyNotes#2026', 'SellerStudyNotes#2026', 'Pelajar#2026', 'Admin2112', 'Admunge121'];
 
@@ -97,6 +98,37 @@ async function migrateAll(db, res) {
       if (Object.prototype.hasOwnProperty.call(data, 'password')) {
         await d.ref.update({ password: admin.firestore.FieldValue.delete() });
         summary.passwordRemoved++;
+      }
+    } catch (e) {
+      summary.errors.push({ email, error: String((e && e.message) || e).slice(0, 160) });
+    }
+  }
+
+  // Pastikan SEMUA email admin punya akun Firebase Auth + dokumen pengguna, walau belum ada di Firestore.
+  const seen = new Set(snap.docs.map((d) => String((d.data() || {}).email || d.id).trim().toLowerCase()));
+  for (const email of admins) {
+    try {
+      let exists = true;
+      try { await admin.auth().getUserByEmail(email); } catch (e) { exists = false; }
+      if (!exists) {
+        await admin.auth().createUser({ email, password: crypto.randomBytes(24).toString('base64url') });
+        summary.created++;
+      }
+      await ensureAdminClaim(email);
+      if (!seen.has(email)) {
+        const name = ADMIN_NAMES[email] || email.split('@')[0] + ' (Admin)';
+        await usersCol(db).doc(email).set({
+          name, email, role: 'admin', gradeLevel: 'SMA',
+          referralCode: 'SN-' + email.replace(/[^a-z0-9]/g, '').toUpperCase().slice(0, 4).padEnd(4, 'X') + String(10 + Math.floor(Math.random() * 89)),
+          referredBy: null, referralDiscountActive: false, referralDiscountUsed: false,
+          purchasedIds: [], studyProgress: {},
+          joinedAt: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
+          isOnline: false, lastSeen: 'Belum pernah', lastSeenMs: 0
+        }, { merge: true });
+        summary.adminDocsCreated = (summary.adminDocsCreated || 0) + 1;
+      }
+      if (!summary.adminResetLinks[email]) {
+        summary.adminResetLinks[email] = await admin.auth().generatePasswordResetLink(email);
       }
     } catch (e) {
       summary.errors.push({ email, error: String((e && e.message) || e).slice(0, 160) });
