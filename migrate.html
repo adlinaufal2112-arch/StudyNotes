@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Migrasi Akun (sekali pakai)</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;color:#0f172a}
+  input,button,textarea{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #cbd5e1;width:100%;box-sizing:border-box}
+  button{background:#16a34a;color:#fff;border:0;font-weight:700;cursor:pointer;margin-top:10px}
+  button:disabled{opacity:.6;cursor:wait}
+  textarea{height:340px;margin-top:14px;font-family:ui-monospace,monospace;font-size:12px}
+  .warn{background:#fef3c7;border:1px solid #fcd34d;padding:10px 12px;border-radius:10px;font-size:14px}
+  #status{margin-top:12px;font-weight:600}
+</style>
+</head>
+<body>
+<h2>Migrasi akun ke Firebase Auth</h2>
+<p class="warn">Halaman sekali pakai. Hasilnya berisi tautan atur-ulang kata sandi admin, jadi jangan dibagikan. Setelah selesai, hapus file <b>migrate.html</b> dari proyek dan deploy ulang.</p>
+<label for="secret">MIGRATION_SECRET</label>
+<input id="secret" type="password" autocomplete="off" placeholder="Teks yang kamu isi di Vercel">
+<button id="run" type="button">Jalankan migrasi</button>
+<div id="status"></div>
+<textarea id="out" readonly placeholder="Hasil akan muncul di sini"></textarea>
+<button id="copy" type="button" style="background:#0f172a">Salin hasil</button>
+<script>
+const run = document.getElementById('run'), out = document.getElementById('out'), st = document.getElementById('status');
+run.addEventListener('click', async () => {
+  const secret = document.getElementById('secret').value.trim();
+  if (!secret) { st.textContent = 'Isi secret dulu.'; return; }
+  run.disabled = true; st.textContent = 'Memproses... (bisa 10-30 detik)'; out.value = '';
+  try {
+    const r = await fetch('/api/auth-migrate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-migration-secret': secret },
+      body: JSON.stringify({ mode: 'all' })
+    });
+    const text = await r.text();
+    let pretty = text;
+    try { pretty = JSON.stringify(JSON.parse(text), null, 2); } catch (e) {}
+    out.value = 'HTTP ' + r.status + '\n' + pretty;
+    st.textContent = r.ok ? 'Selesai. Simpan hasilnya.' : 'Gagal. Lihat pesan di kotak bawah.';
+  } catch (e) {
+    st.textContent = 'Gagal menghubungi server: ' + e.message;
+  } finally { run.disabled = false; }
+});
+document.getElementById('copy').addEventListener('click', () => {
+  out.select(); document.execCommand('copy'); st.textContent = 'Tersalin.';
+});
+</script>
+</body>
+</html>
