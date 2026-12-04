@@ -2067,6 +2067,7 @@
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1">Kata Sandi</label>
             <input type="password" id="authPasswordInput" required placeholder="Masukkan kata sandi akun" class="w-full px-3.5 py-2.5 rounded-2xl bg-brand-bg border border-brand-border text-xs focus:outline-none focus:bg-white focus:border-brand-green">
+            <button type="button" id="forgotPasswordBtn" onclick="handleForgotPassword()" class="mt-1.5 text-[11px] font-semibold text-brand-green hover:underline cursor-pointer">Lupa kata sandi?</button>
           </div>
 
           <!-- Remember Me Checkbox -->
@@ -2563,6 +2564,15 @@
       arrayUnion,
       terminate
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      signInAnonymously,
+      signOut as fbSignOut,
+      sendPasswordResetEmail,
+      deleteUser
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
     const CLOUD_CFG_STORAGE_KEY = 'studynotes_firebase_cfg_v1';
     const EMBEDDED_FIREBASE_CONFIG = {
@@ -2624,9 +2634,33 @@
           try { await deleteApp(existingApp); } catch (e) {}
         }
 
-        const app = initializeApp(configObj, 'studynotes-live-' + Date.now());
+        // Nama app harus tetap (bukan timestamp) agar sesi Firebase Auth tetap tersimpan setelah refresh.
+        const app = initializeApp(configObj, 'studynotes-live');
         const db = getFirestore(app);
         activeDb = db;
+
+        // ---- Firebase Authentication ----
+        const auth = getAuth(app);
+        try { await auth.authStateReady(); } catch (e) {}
+        if (!auth.currentUser) {
+          // Pengunjung yang belum login masuk sebagai anonim agar bisa membaca katalog.
+          try { await signInAnonymously(auth); } catch (e) { console.warn('Auth anonim belum aktif di Firebase Console:', e && e.code); }
+        }
+        window.__SN_AUTH__ = {
+          ready: true,
+          signIn: (email, password) => signInWithEmailAndPassword(auth, email, password),
+          signUp: (email, password) => createUserWithEmailAndPassword(auth, email, password),
+          resetPassword: (email) => sendPasswordResetEmail(auth, email),
+          signOut: async () => {
+            try { await fbSignOut(auth); } catch (e) {}
+            try { await signInAnonymously(auth); } catch (e) {}
+          },
+          deleteCurrent: async () => {
+            if (auth.currentUser && !auth.currentUser.isAnonymous) await deleteUser(auth.currentUser);
+          },
+          currentEmail: () => (auth.currentUser && !auth.currentUser.isAnonymous ? String(auth.currentUser.email || '').toLowerCase() : '')
+        };
+        if (typeof window.__SN_reconcileSession === 'function') window.__SN_reconcileSession();
 
         if (saveToLocal) {
           localStorage.setItem(CLOUD_CFG_STORAGE_KEY, JSON.stringify(configObj));
@@ -2643,6 +2677,11 @@
             if (colName === 'sn_users' && payload && !(opts && opts.session)) {
               const { activeSessionId, activeDeviceId, sessionStartedAt, ...restPayload } = payload;
               payload = restPayload;
+            }
+            // Kata sandi tidak boleh pernah ditulis ke Firestore (diurus Firebase Authentication).
+            if (colName === 'sn_users' && payload && Object.prototype.hasOwnProperty.call(payload, 'password')) {
+              const { password: _pw, ...noPw } = payload;
+              payload = noPw;
             }
             try {
               await setDoc(doc(db, 'artifacts', appId, 'public', 'data', colName, String(docId)), payload, { merge: true });
@@ -2783,6 +2822,7 @@
           if (typeof window.updateShortcutCounters === 'function') window.updateShortcutCounters();
         });
         bindCol('sn_users', 'email', 'USERS', () => {
+          if (typeof window.__SN_ensureAdmins === 'function') window.__SN_ensureAdmins(true);
           if (typeof window.__SN_enforceSingleSession === 'function') window.__SN_enforceSingleSession();
           if (typeof window.__SN_applyAccountLevel === 'function') window.__SN_applyAccountLevel();
           if (typeof window.renderAuthHeader === 'function') window.renderAuthHeader();
@@ -2949,6 +2989,15 @@
     const LIVE_CS_STORAGE_KEY = 'studynotes_live_cs_sessions_v1';
     const TAB_SESSION_ID = 'TAB-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
     const ADMIN_EMAIL = 'adlinaufal2112@gmail.com';
+    // Daftar akun admin. Tambah email baru di sini agar otomatis mendapat akses Dashboard Admin.
+    const ADMIN_ACCOUNTS = [
+      { email: ADMIN_EMAIL, name: 'Adli Naufal (Super Admin)' },
+      { email: 'bungamega121@gmail.com', name: 'Bunga Mega (Admin)' }
+    ];
+    const ADMIN_EMAILS = ADMIN_ACCOUNTS.map((a) => a.email.toLowerCase());
+    function isAdminEmail(email) {
+      return ADMIN_EMAILS.indexOf(String(email || '').toLowerCase()) !== -1;
+    }
     const SELLER_WA_NUMBER = '6282127380589';
     const SELLER_WA_URL = `https://wa.me/${SELLER_WA_NUMBER}?text=${encodeURIComponent('Halo Admin StudyNotes, saya ingin mengajukan pendaftaran sebagai Seller / Kreator catatan.')}`;
 
@@ -3462,7 +3511,6 @@
         {
           name: 'Adli Naufal (Super Admin)',
           email: 'adlinaufal2112@gmail.com',
-          password: 'AdminStudyNotes#2026',
           role: 'admin',
           referralCode: 'SN-ADLI21',
           referredBy: null,
@@ -3481,7 +3529,6 @@
         {
           name: 'Bunga Citra (Kreator)',
           email: 'bunga.tutor@gmail.com',
-          password: 'SellerStudyNotes#2026',
           role: 'seller',
           referralCode: 'SN-BUNG26',
           referredBy: null,
@@ -3499,7 +3546,6 @@
         {
           name: 'Dimas Pratama',
           email: 'dimas.sma11@gmail.com',
-          password: 'Pelajar#2026',
           role: 'student',
           gradeLevel: 'SMA',
           referralCode: 'SN-DIMA11',
@@ -4118,6 +4164,53 @@
         role: 'guest'
       };
     }
+
+    // Pastikan data akun admin selalu ada dengan peran admin (kata sandi diurus Firebase Authentication).
+    // Dipanggil saat halaman dimuat dan setiap kali data pengguna dari cloud tersinkron.
+    function ensureAdminAccounts(pushToCloud) {
+      if (!Array.isArray(window.USERS)) window.USERS = [];
+      const changedEmails = [];
+      ADMIN_ACCOUNTS.forEach((acc) => {
+        const low = acc.email.toLowerCase();
+        let rec = window.USERS.find((u) => String(u.email || '').toLowerCase() === low);
+        if (!rec) {
+          rec = {
+            name: acc.name,
+            email: low,
+            role: 'admin',
+            gradeLevel: 'SMA',
+            referralCode: generateUniqueReferralCode(acc.name),
+            referredBy: null,
+            referralDiscountActive: false,
+            referralDiscountUsed: false,
+            purchasedIds: [],
+            studyProgress: {},
+            joinedAt: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
+            isOnline: false,
+            lastSeen: 'Belum pernah',
+            lastSeenMs: 0
+          };
+          window.USERS.push(rec);
+          changedEmails.push(low);
+          return;
+        }
+        let changed = false;
+        if (rec.role !== 'admin') { rec.role = 'admin'; changed = true; }
+        if (changed) changedEmails.push(low);
+      });
+      if (changedEmails.length) {
+        try { persistStore(true); } catch (e) {}
+        const cloud = window.__SN_CLOUD__;
+        if (pushToCloud && cloud && cloud.ready) {
+          changedEmails.forEach((low) => {
+            const rec = window.USERS.find((u) => String(u.email || '').toLowerCase() === low);
+            if (rec) cloud.pushDoc('sn_users', low, rec);
+          });
+        }
+      }
+      return changedEmails.length > 0;
+    }
+    window.__SN_ensureAdmins = ensureAdminAccounts;
 
     function generateUniqueReferralCode(seedName) {
       const clean = String(seedName || 'USER').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
@@ -6234,9 +6327,9 @@
       const val = (document.getElementById('deleteSelfConfirmInput')?.value || '').trim();
       const hint = document.getElementById('deleteSelfErrorHint');
 
-      if (val.toUpperCase() !== 'HAPUS' && val !== activeUser.password) {
+      if (val.toUpperCase() !== 'HAPUS') {
         if (hint) {
-          hint.textContent = 'Konfirmasi tidak sesuai. Ketik HAPUS atau kata sandi akun Anda.';
+          hint.textContent = 'Konfirmasi tidak sesuai. Ketik HAPUS untuk menghapus akun.';
           hint.classList.remove('hidden');
         }
         return;
@@ -6247,6 +6340,9 @@
       removeRememberedAccount(targetEmail);
       if (window.__SN_CLOUD__ && window.__SN_CLOUD__.ready) {
         window.__SN_CLOUD__.removeDoc('sn_users', targetEmail);
+      }
+      if (window.__SN_AUTH__) {
+        setTimeout(() => { window.__SN_AUTH__.deleteCurrent().catch(() => {}).then(() => window.__SN_AUTH__.signOut()); }, 1500);
       }
       state.currentUser = null;
       persistStore(true);
@@ -6280,7 +6376,7 @@
           </button>
         `;
       } else {
-        const isAdmin = String(activeUser.email).toLowerCase() === ADMIN_EMAIL;
+        const isAdmin = isAdminEmail(activeUser.email);
         const isSeller = activeUser.role === 'seller' || isAdmin;
         slot.innerHTML = `
           <div class="relative">
@@ -6465,9 +6561,33 @@
       `).join('');
     }
 
+    // Jika sesi lokal ada tetapi sesi Firebase Auth perangkat ini tidak cocok (mis. data lama), minta login ulang.
+    window.__SN_reconcileSession = function () {
+      const A = window.__SN_AUTH__;
+      if (!A || !state.currentUser || !state.currentUser.email) return;
+      if (A.currentEmail() === String(state.currentUser.email).toLowerCase()) return;
+      state.currentUser = null;
+      persistStore(true);
+      applyAccountLevelRestriction();
+      window.renderAuthHeader();
+      renderProducts();
+      renderStudyDashboard();
+      window.updateShortcutCounters();
+      showToast('Sesi berakhir. Silakan masuk lagi.');
+    };
+
     function loginDirectlyWithUser(email) {
       const user = (window.USERS || []).find((u) => (u.email || '').toLowerCase() === String(email).toLowerCase());
       if (!user) return;
+      // Masuk 1-klik hanya boleh jika sesi Firebase perangkat ini memang milik akun tersebut.
+      const A = window.__SN_AUTH__;
+      if (!A || A.currentEmail() !== String(email).toLowerCase()) {
+        openAuthModal('login');
+        const emailInput = document.getElementById('authEmailInput');
+        if (emailInput) emailInput.value = String(email);
+        showToast('Masukkan kata sandi untuk masuk ke akun ini.');
+        return;
+      }
       const cloudReady = Boolean(window.__SN_CLOUD__ && window.__SN_CLOUD__.ready);
       const sessionId = 'S-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
       const deviceId = window.__SN_getDeviceId();
@@ -6499,7 +6619,72 @@
       loginDirectlyWithUser('dimas.sma11@gmail.com');
     }
 
-    function handleAuthSubmit(event) {
+    const LEGACY_LOGIN_ERRORS = ['auth/invalid-credential', 'auth/user-not-found', 'auth/invalid-login-credentials', 'auth/wrong-password', 'auth/invalid-email'];
+
+    async function firebaseLoginWithMigration(email, password) {
+      const A = window.__SN_AUTH__;
+      try {
+        await A.signIn(email, password);
+        return { ok: true };
+      } catch (e) {
+        const code = (e && e.code) || '';
+        if (code === 'auth/too-many-requests') return { ok: false, reason: 'throttled' };
+        if (code === 'auth/network-request-failed') return { ok: false, reason: 'network' };
+        if (LEGACY_LOGIN_ERRORS.indexOf(code) === -1) return { ok: false, reason: 'error' };
+      }
+      // Akun lama (kata sandi tersimpan di data lama): pindahkan ke Firebase Authentication lewat server.
+      try {
+        const resp = await fetch('/api/auth-migrate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && data.migrated) {
+          await A.signIn(email, password);
+          return { ok: true, migrated: true };
+        }
+        if (resp.ok && data.reason === 'weak') {
+          try { await A.resetPassword(email); } catch (e) {}
+          return { ok: false, reason: 'weak' };
+        }
+      } catch (e) {}
+      return { ok: false, reason: 'invalid' };
+    }
+
+    function authFailureMessage(reason) {
+      if (reason === 'throttled') return 'Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.';
+      if (reason === 'network') return 'Koneksi bermasalah. Periksa internet lalu coba lagi.';
+      if (reason === 'weak') return 'Kata sandi lama terlalu pendek. Kami kirim tautan atur ulang kata sandi ke emailmu.';
+      if (reason === 'error') return 'Login gagal. Coba lagi sebentar lagi.';
+      return 'Email atau kata sandi tidak cocok.';
+    }
+
+    function ensureUserRecordForAuthEmail(email) {
+      let rec = (window.USERS || []).find((u) => (u.email || '').toLowerCase() === email);
+      if (rec) return rec;
+      rec = {
+        name: email.split('@')[0],
+        email,
+        role: isAdminEmail(email) ? 'admin' : 'student',
+        gradeLevel: 'SMA',
+        referralCode: generateUniqueReferralCode(email),
+        referredBy: null,
+        referralDiscountActive: false,
+        referralDiscountUsed: false,
+        purchasedIds: [],
+        studyProgress: {},
+        joinedAt: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
+        isOnline: true,
+        lastSeen: 'Baru saja',
+        lastSeenMs: Date.now()
+      };
+      window.USERS.push(rec);
+      if (window.__SN_CLOUD__ && window.__SN_CLOUD__.ready) window.__SN_CLOUD__.pushDoc('sn_users', email, rec);
+      return rec;
+    }
+
+    async function handleAuthSubmit(event) {
       event.preventDefault();
       const email = (document.getElementById('authEmailInput')?.value || '').trim().toLowerCase();
       const password = document.getElementById('authPasswordInput')?.value || '';
@@ -6507,57 +6692,88 @@
       const remember = Boolean(document.getElementById('authRememberMeCheckbox')?.checked);
       if (!email || !password) return;
 
-      const existing = (window.USERS || []).find((u) => (u.email || '').toLowerCase() === email);
-      if (state.authMode === 'login') {
-        if (!existing || existing.password !== password) {
-          showToast('Email atau kata sandi tidak cocok.');
-          return;
-        }
-        state.pendingAuth = { mode: 'login', user: existing, remember };
-      } else {
-        if (existing) {
-          showToast('Email sudah terdaftar. Silakan masuk.');
-          return;
-        }
-        const refInput = (document.getElementById('authReferralInput')?.value || '').trim().toUpperCase();
-        const validRef = (window.USERS || []).some((u) => (u.referralCode || '').toUpperCase() === refInput);
-        const newUser = {
-          name: name || email.split('@')[0],
-          email,
-          password,
-          role: email === ADMIN_EMAIL ? 'admin' : 'student',
-          gradeLevel: state.regGradeLevel || 'SMA',
-          referralCode: generateUniqueReferralCode(name || email),
-          referredBy: validRef ? refInput : null,
-          referralDiscountActive: validRef,
-          referralDiscountUsed: false,
-          purchasedIds: [],
-          studyProgress: {},
-          joinedAt: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
-          isOnline: true,
-          lastSeen: 'Baru saja',
-          lastSeenMs: Date.now()
-        };
-        state.pendingAuth = { mode: 'register', user: newUser, remember };
+      const A = window.__SN_AUTH__;
+      if (!A) {
+        showToast('Server login belum tersambung. Periksa internet lalu muat ulang halaman.');
+        return;
       }
+      const submitBtn = event.target && event.target.querySelector ? event.target.querySelector('button[type="submit"]') : null;
+      if (submitBtn) submitBtn.disabled = true;
 
-      const otp = String(Math.floor(100000 + Math.random() * 900000));
-      state.generatedOtp = otp;
-      document.getElementById('authCredentialsStep').classList.add('hidden');
-      document.getElementById('authOtpStep').classList.remove('hidden');
-      document.getElementById('otpTargetEmailText').textContent = email;
-      document.getElementById('otpDeliveryTitle').textContent = 'Kode OTP 6 Digit Siap Diverifikasi';
-      document.getElementById('otpDeliveryDesc').textContent = 'Masukkan kode OTP dari Gmail Anda atau gunakan kode verifikasi cepat di bawah.';
-      document.getElementById('otpFallbackBox').classList.remove('hidden');
-      document.getElementById('fallbackOtpCodeText').textContent = otp;
+      try {
+        const existing = (window.USERS || []).find((u) => (u.email || '').toLowerCase() === email);
+        if (state.authMode === 'login') {
+          const res = await firebaseLoginWithMigration(email, password);
+          if (!res.ok) {
+            showToast(authFailureMessage(res.reason));
+            return;
+          }
+          state.pendingAuth = { mode: 'login', user: existing || ensureUserRecordForAuthEmail(email), remember };
+        } else {
+          if (existing) {
+            showToast('Email sudah terdaftar. Silakan masuk.');
+            return;
+          }
+          if (password.length < 6) {
+            showToast('Kata sandi minimal 6 karakter.');
+            return;
+          }
+          const refInput = (document.getElementById('authReferralInput')?.value || '').trim().toUpperCase();
+          const validRef = (window.USERS || []).some((u) => (u.referralCode || '').toUpperCase() === refInput);
+          const newUser = {
+            name: name || email.split('@')[0],
+            email,
+            role: 'student',
+            gradeLevel: state.regGradeLevel || 'SMA',
+            referralCode: generateUniqueReferralCode(name || email),
+            referredBy: validRef ? refInput : null,
+            referralDiscountActive: validRef,
+            referralDiscountUsed: false,
+            purchasedIds: [],
+            studyProgress: {},
+            joinedAt: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
+            isOnline: true,
+            lastSeen: 'Baru saja',
+            lastSeenMs: Date.now()
+          };
+          state.pendingAuth = { mode: 'register', user: newUser, remember, password };
+        }
 
-      if (window.emailjs && typeof window.emailjs.send === 'function') {
-        window.emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
-          to_email: email,
-          otp_code: otp,
-          user_name: state.pendingAuth.user.name
-        }).catch(() => {});
+        const otp = String(Math.floor(100000 + Math.random() * 900000));
+        state.generatedOtp = otp;
+        document.getElementById('authCredentialsStep').classList.add('hidden');
+        document.getElementById('authOtpStep').classList.remove('hidden');
+        document.getElementById('otpTargetEmailText').textContent = email;
+        document.getElementById('otpDeliveryTitle').textContent = 'Kode OTP 6 Digit Siap Diverifikasi';
+        document.getElementById('otpDeliveryDesc').textContent = 'Masukkan kode OTP dari Gmail Anda atau gunakan kode verifikasi cepat di bawah.';
+        document.getElementById('otpFallbackBox').classList.remove('hidden');
+        document.getElementById('fallbackOtpCodeText').textContent = otp;
+
+        if (window.emailjs && typeof window.emailjs.send === 'function') {
+          window.emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+            to_email: email,
+            otp_code: otp,
+            user_name: state.pendingAuth.user.name
+          }).catch(() => {});
+        }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
+    }
+
+    async function handleForgotPassword() {
+      const email = (document.getElementById('authEmailInput')?.value || '').trim().toLowerCase();
+      if (!email) {
+        showToast('Isi alamat email dulu, lalu klik "Lupa kata sandi?".');
+        return;
+      }
+      const A = window.__SN_AUTH__;
+      if (!A) {
+        showToast('Server login belum tersambung. Coba lagi sebentar lagi.');
+        return;
+      }
+      try { await A.resetPassword(email); } catch (e) {}
+      showToast('Jika email terdaftar, tautan atur ulang kata sandi sudah dikirim. Cek inbox/spam.');
     }
 
     function autoFillOtp() {
@@ -6577,15 +6793,24 @@
       document.getElementById('authCredentialsStep').classList.remove('hidden');
     }
 
-    function verifyOtpCode() {
+    async function verifyOtpCode() {
       const code = (document.getElementById('otpCodeInput')?.value || '').trim();
       if (!state.pendingAuth || code !== state.generatedOtp) {
         showToast('Kode OTP 6 digit tidak sesuai.');
         return;
       }
 
-      const { mode, user, remember } = state.pendingAuth;
+      const { mode, user, remember, password } = state.pendingAuth;
       if (mode === 'register') {
+        try {
+          await window.__SN_AUTH__.signUp(user.email, password);
+        } catch (e) {
+          const c = (e && e.code) || '';
+          showToast(c === 'auth/email-already-in-use' ? 'Email sudah terdaftar. Silakan masuk.'
+            : c === 'auth/weak-password' ? 'Kata sandi terlalu lemah (minimal 6 karakter).'
+            : 'Pendaftaran gagal. Coba lagi sebentar lagi.');
+          return;
+        }
         window.USERS.push(user);
         if (window.__SN_CLOUD__ && window.__SN_CLOUD__.ready) {
           window.__SN_CLOUD__.pushDoc('sn_users', user.email.toLowerCase(), user);
@@ -6618,6 +6843,8 @@
       renderStudyDashboard();
       window.updateShortcutCounters();
       showToast('Berhasil keluar dari akun.');
+      // Tunda sebentar agar penulisan penutupan sesi ke cloud selesai sebelum keluar dari Firebase Auth.
+      setTimeout(() => { if (window.__SN_AUTH__) window.__SN_AUTH__.signOut(); }, 1500);
     }
 
     // =========================================================================
@@ -6914,7 +7141,7 @@
       const activeUser = getActiveUserRecord();
       const actor = getCurrentActorInfo();
       const email = String(actor.email || '').toLowerCase();
-      if (activeUser && email === String(ADMIN_EMAIL).toLowerCase()) return true;
+      if (activeUser && isAdminEmail(email)) return true;
       return Boolean(email) && email === String(room.creatorEmail || '').toLowerCase();
     }
 
@@ -7934,7 +8161,7 @@
 
     function adminToggleUserRole(email) {
       const user = (window.USERS || []).find((u) => String(u.email).toLowerCase() === String(email).toLowerCase());
-      if (!user || user.email.toLowerCase() === ADMIN_EMAIL) return;
+      if (!user || isAdminEmail(user.email)) return;
       user.role = user.role === 'seller' ? 'student' : 'seller';
       persistStore();
       if (window.__SN_CLOUD__ && window.__SN_CLOUD__.ready) {
@@ -8067,7 +8294,7 @@
                     <p class="font-display font-bold text-brand-ink truncate">${escapeHtml(u.name)}</p>
                     <p class="text-[11px] text-slate-500 truncate">${escapeHtml(u.email)} • Role: <strong class="uppercase text-brand-green">${escapeHtml(u.role)}</strong></p>
                   </div>
-                  ${u.email.toLowerCase() !== ADMIN_EMAIL ? `
+                  ${!isAdminEmail(u.email) ? `
                     <button type="button" onclick="adminToggleUserRole('${escapeHtml(u.email)}')" class="px-3 py-1.5 rounded-xl bg-brand-ink text-white font-display font-bold text-[11px] cursor-pointer shrink-0">
                       ${u.role === 'seller' ? 'Ubah ke Pelajar' : 'Jadikan Seller'}
                     </button>
@@ -8288,6 +8515,7 @@
       initDarkMode();
       initViewportMode();
       ensureAllUsersHaveReferralCodes();
+      ensureAdminAccounts(true);
       window.ensureStudyRoomsNormalized();
       window.recalculateAllProductRatings(false);
 
