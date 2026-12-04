@@ -1,7 +1,7 @@
-// Vercel Serverless Function: /api/cs-chat
+// Vercel Serverless Function: /api/cs-chat  (Google Gemini)
 // Environment variables (Vercel > Project > Settings > Environment Variables):
-//   ANTHROPIC_API_KEY  (wajib)  API key dari console.anthropic.com
-//   CS_MODEL           (opsional) default: claude-haiku-5-5
+//   GEMINI_API_KEY  (wajib)    API key dari aistudio.google.com/apikey
+//   GEMINI_MODEL    (opsional) default: gemini-3.5-flash
 
 const SYSTEM_PROMPT = `Kamu adalah "Kak Rina", asisten AI Customer Service StudyNotes, marketplace catatan belajar digital untuk pelajar SMP dan SMA di Indonesia.
 
@@ -41,8 +41,8 @@ module.exports = async (req, res) => {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
   }
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return res.status(500).json({ error: 'ANTHROPIC_API_KEY belum diatur' });
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return res.status(500).json({ error: 'GEMINI_API_KEY belum diatur' });
 
   const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
   if (limited(ip)) return res.status(429).json({ error: 'Terlalu banyak pesan, coba sebentar lagi.' });
@@ -69,28 +69,37 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify({
-        model: process.env.CS_MODEL || 'claude-haiku-5-5',
-        max_tokens: 800,
-        system: SYSTEM_PROMPT,
-        messages
-      })
-    });
+    const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
+    const r = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: messages.map((m) => ({
+            role: m.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: m.content }]
+          })),
+          generationConfig: { maxOutputTokens: 2000, temperature: 0.7 }
+        })
+      }
+    );
     if (!r.ok) {
       const errText = await r.text().catch(() => '');
-      console.error('Anthropic API error', r.status, errText.slice(0, 500));
+      console.error('Gemini API error', r.status, errText.slice(0, 500));
       return res.status(502).json({ error: 'AI tidak tersedia', upstreamStatus: r.status, detail: errText.slice(0, 300) });
     }
     const data = await r.json();
-    const reply = (data.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
-    if (!reply) return res.status(502).json({ error: 'Balasan kosong' });
+    const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+    const reply = parts.map((p) => p.text || '').join('').trim();
+    if (!reply) {
+      console.error('Gemini empty reply', JSON.stringify(data).slice(0, 500));
+      return res.status(502).json({ error: 'Balasan kosong' });
+    }
     return res.status(200).json({ reply });
   } catch (e) {
     console.error('cs-chat exception', e);
