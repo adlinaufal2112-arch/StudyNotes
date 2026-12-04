@@ -2,6 +2,7 @@
 // Environment variables (Vercel > Project > Settings > Environment Variables):
 //   GEMINI_API_KEY  (wajib)    API key dari aistudio.google.com/apikey
 //   GEMINI_MODEL    (opsional) default: gemini-3.5-flash
+//   GEMINI_BACKUP_MODEL (opsional) default: gemini-3.1-flash-lite
 
 const SYSTEM_PROMPT = `Kamu adalah "Kak Rina", asisten AI Customer Service StudyNotes, marketplace catatan belajar digital untuk pelajar SMP dan SMA di Indonesia.
 
@@ -68,41 +69,49 @@ module.exports = async (req, res) => {
     return res.status(400).json({ error: 'Pesan kosong' });
   }
 
-  try {
-    const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
-    const r = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
-      {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-goog-api-key': apiKey
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents: messages.map((m) => ({
-            role: m.role === 'assistant' ? 'model' : 'user',
-            parts: [{ text: m.content }]
-          })),
-          generationConfig: { maxOutputTokens: 2000, temperature: 0.7 }
-        })
+  const primary = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
+  const backup = process.env.GEMINI_BACKUP_MODEL || 'gemini-3.1-flash-lite';
+  // Urutan percobaan: utama -> cadangan -> utama lagi. Server Gemini kadang sibuk (503/429).
+  const attempts = [primary, backup, primary];
+  const payload = JSON.stringify({
+    systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    contents: messages.map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }]
+    })),
+    generationConfig: { maxOutputTokens: 2000, temperature: 0.7 }
+  });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let last = { status: 0, detail: '' };
+
+  for (let i = 0; i < attempts.length; i++) {
+    const model = attempts[i];
+    try {
+      const r = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
+        { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey }, body: payload }
+      );
+      if (r.ok) {
+        const data = await r.json();
+        const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+        const reply = parts.map((p) => p.text || '').join('').trim();
+        if (reply) return res.status(200).json({ reply, model });
+        console.error('Gemini empty reply', model, JSON.stringify(data).slice(0, 400));
+        last = { status: 200, detail: 'Balasan kosong' };
+      } else {
+        const errText = await r.text().catch(() => '');
+        console.error('Gemini API error', model, r.status, errText.slice(0, 400));
+        last = { status: r.status, detail: errText.slice(0, 300) };
+        // Kunci/permintaan salah: percobaan ulang tidak akan membantu.
+        if (r.status === 400 || r.status === 401 || r.status === 403) break;
       }
-    );
-    if (!r.ok) {
-      const errText = await r.text().catch(() => '');
-      console.error('Gemini API error', r.status, errText.slice(0, 500));
-      return res.status(502).json({ error: 'AI tidak tersedia', upstreamStatus: r.status, detail: errText.slice(0, 300) });
+    } catch (e) {
+      console.error('cs-chat exception', model, e);
+      last = { status: 0, detail: String((e && e.message) || e).slice(0, 200) };
     }
-    const data = await r.json();
-    const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
-    const reply = parts.map((p) => p.text || '').join('').trim();
-    if (!reply) {
-      console.error('Gemini empty reply', JSON.stringify(data).slice(0, 500));
-      return res.status(502).json({ error: 'Balasan kosong' });
-    }
-    return res.status(200).json({ reply });
-  } catch (e) {
-    console.error('cs-chat exception', e);
-    return res.status(502).json({ error: 'AI tidak tersedia', detail: String((e && e.message) || e).slice(0, 200) });
+    if (i < attempts.length - 1) await sleep(700);
   }
+  return res.status(502).json({ error: 'AI tidak tersedia', upstreamStatus: last.status, detail: last.detail });
 };
+
+module.exports.config = { maxDuration: 30 };
