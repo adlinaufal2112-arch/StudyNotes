@@ -3920,7 +3920,7 @@
       const fallback = () => ({ text: generateCustomerServiceReply(userText, session), ai: false });
       if (Date.now() < csAiDisabledUntil) return fallback();
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 20000);
+      const timer = setTimeout(() => ctrl.abort(), 28000);
       try {
         const resp = await fetch(CS_AI_ENDPOINT, {
           method: 'POST',
@@ -3938,7 +3938,7 @@
         return { text: reply, ai: true };
       } catch (e) {
         console.warn('Live CS AI gagal, memakai balasan otomatis:', e && e.message);
-        csAiDisabledUntil = Date.now() + 60000;
+        csAiDisabledUntil = Date.now() + 10000;
         return fallback();
       } finally {
         clearTimeout(timer);
