@@ -12,7 +12,13 @@
 //   Migrasi semua akun sekaligus, dan memberi klaim admin. Mengembalikan tautan atur-ulang kata sandi admin.
 
 const crypto = require('crypto');
-const admin = require('firebase-admin');
+let admin = null;
+let loadError = null;
+try {
+  admin = require('firebase-admin');
+} catch (e) {
+  loadError = e;
+}
 
 const DEFAULT_ADMINS = ['adlinaufal2112@gmail.com', 'bungamega121@gmail.com'];
 // Kata sandi demo yang pernah tertulis di source HTML. Akun dengan kata sandi ini TIDAK dibawa ke Firebase Auth.
@@ -104,6 +110,12 @@ module.exports = async (req, res) => {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+  if (loadError || !admin) {
+    return res.status(500).json({
+      error: 'Paket firebase-admin belum terpasang di server. Pastikan package.json ada di folder paling luar proyek, sudah di-push, lalu Redeploy.',
+      detail: String((loadError && loadError.message) || '').slice(0, 200)
+    });
   }
   if (!process.env.FIREBASE_SERVICE_ACCOUNT) return res.status(500).json({ error: 'FIREBASE_SERVICE_ACCOUNT belum diatur' });
 
