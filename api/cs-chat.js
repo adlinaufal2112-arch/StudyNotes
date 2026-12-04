@@ -83,12 +83,17 @@ module.exports = async (req, res) => {
         messages
       })
     });
-    if (!r.ok) return res.status(502).json({ error: 'AI tidak tersedia' });
+    if (!r.ok) {
+      const errText = await r.text().catch(() => '');
+      console.error('Anthropic API error', r.status, errText.slice(0, 500));
+      return res.status(502).json({ error: 'AI tidak tersedia', upstreamStatus: r.status, detail: errText.slice(0, 300) });
+    }
     const data = await r.json();
     const reply = (data.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
     if (!reply) return res.status(502).json({ error: 'Balasan kosong' });
     return res.status(200).json({ reply });
   } catch (e) {
-    return res.status(502).json({ error: 'AI tidak tersedia' });
+    console.error('cs-chat exception', e);
+    return res.status(502).json({ error: 'AI tidak tersedia', detail: String((e && e.message) || e).slice(0, 200) });
   }
 };
