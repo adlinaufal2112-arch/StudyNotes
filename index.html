@@ -2904,9 +2904,9 @@
         <button type="button" data-admintab="products" onclick="switchAdminTab('products')" class="admin-tab-btn px-3 py-1.5 rounded-xl text-xs font-display font-bold bg-brand-ink text-white cursor-pointer inline-flex items-center gap-1.5">
           <span>Katalog</span>
         </button>
-        <button type="button" data-admintab="qris" onclick="switchAdminTab('qris')" class="admin-tab-btn px-3 py-1.5 rounded-xl text-xs font-display font-bold bg-white text-slate-600 border border-brand-border cursor-pointer inline-flex items-center gap-1.5">
-          <span>Mutasi QRIS Live</span>
-          <span id="adminQrisPendingPill" class="px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-600 text-[10px] font-extrabold">0</span>
+        <button type="button" data-admintab="orders" onclick="switchAdminTab('orders')" class="admin-tab-btn px-3 py-1.5 rounded-xl text-xs font-display font-bold bg-white text-slate-600 border border-brand-border cursor-pointer inline-flex items-center gap-1.5" title="Jumlah pembelian hari ini">
+          <span>Mutasi Pembelian</span>
+          <span id="adminOrdersTodayPill" class="px-1.5 py-0.2 rounded-full bg-emerald-100 text-brand-green text-[10px] font-extrabold">0</span>
         </button>
         <button type="button" data-admintab="requests" onclick="switchAdminTab('requests')" class="admin-tab-btn px-3 py-1.5 rounded-xl text-xs font-display font-bold bg-white text-slate-600 border border-brand-border cursor-pointer inline-flex items-center gap-1.5">
           <span>Request Catatan</span>
@@ -8946,6 +8946,8 @@
       if (sModal && !sModal.classList.contains('hidden')) renderSellerDashboardData();
       const aModal = document.getElementById('adminDashboardModal');
       if (aModal && !aModal.classList.contains('hidden') && (state.adminTab === 'wallet' || state.adminTab === 'withdrawals')) renderAdminDashboardBody();
+      if (aModal && !aModal.classList.contains('hidden') && state.adminTab === 'orders') renderAdminOrdersList();
+      if (typeof updateAdminOrdersPill === 'function') updateAdminOrdersPill();
       const wdPill = document.getElementById('adminWithdrawPendingPill');
       const pendCount = (window.WITHDRAWALS || []).filter((w) => (w.status || 'pending') === 'pending').length;
       if (wdPill) wdPill.textContent = String(pendCount);
@@ -9078,15 +9080,140 @@
       showToast(`Peran ${user.name} diubah menjadi ${user.role.toUpperCase()}.`);
     }
 
+    // ===== Mutasi Pembelian (Admin) =====
+    function getAdminOrderFilter() {
+      if (!window.__SN_adminOrderFilter) window.__SN_adminOrderFilter = { q: '', period: 'all', limit: 50 };
+      return window.__SN_adminOrderFilter;
+    }
+
+    function orderTimeMs(o) {
+      const n = Number(o.createdAtMs || o.paidAtMs || 0);
+      if (n > 0) return n;
+      const t = o.createdAt && typeof o.createdAt === 'object' && typeof o.createdAt.seconds === 'number' ? o.createdAt.seconds * 1000 : Date.parse(o.paidAt || o.createdAt || '');
+      return isNaN(t) ? 0 : t;
+    }
+
+    function normalizeAdminOrder(o) {
+      const sellerNet = Number(o.sellerNetAmount || 0);
+      const platform = Number(o.adminFeeAmount || 0) + Number(o.platformFee || 0);
+      const gross = Number(o.price ?? o.amount ?? o.grossAmount ?? o.productPrice ?? (sellerNet + platform)) || 0;
+      const ms = orderTimeMs(o);
+      const status = String(o.status || o.transactionStatus || 'paid').toLowerCase();
+      return {
+        id: String(o.orderId || o.midtransOrderId || o.id || ''),
+        docId: String(o.id || ''),
+        buyerName: o.buyerName || o.userName || '',
+        buyerEmail: o.buyerEmail || o.userEmail || '',
+        sellerName: o.sellerName || '',
+        sellerEmail: o.sellerEmail || '',
+        product: o.productTitle || o.title || o.productId || '-',
+        method: o.paymentType || o.paymentMethod || o.method || 'Midtrans',
+        gross, sellerNet, platform, ms, status,
+        timeText: (typeof o.createdAt === 'string' && o.createdAt) ? o.createdAt : (ms ? formatTimestampIndo(ms) : '-')
+      };
+    }
+
+    function getFilteredAdminOrders() {
+      const f = getAdminOrderFilter();
+      const now = Date.now();
+      const startToday = new Date(); startToday.setHours(0, 0, 0, 0);
+      const minMs = f.period === 'today' ? startToday.getTime() : f.period === '7d' ? now - 7 * 864e5 : f.period === '30d' ? now - 30 * 864e5 : 0;
+      const q = String(f.q || '').trim().toLowerCase();
+      return (window.ORDERS || []).map(normalizeAdminOrder)
+        .filter((o) => !minMs || o.ms >= minMs)
+        .filter((o) => !q || [o.id, o.buyerName, o.buyerEmail, o.sellerName, o.sellerEmail, o.product, o.method].join(' ').toLowerCase().includes(q))
+        .sort((a, b) => b.ms - a.ms);
+    }
+
+    function updateAdminOrdersPill() {
+      const pill = document.getElementById('adminOrdersTodayPill');
+      if (!pill) return;
+      const startToday = new Date(); startToday.setHours(0, 0, 0, 0);
+      pill.textContent = String((window.ORDERS || []).filter((o) => orderTimeMs(o) >= startToday.getTime()).length);
+    }
+
+    function renderAdminOrdersList() {
+      const listEl = document.getElementById('adminOrdersList');
+      const sumEl = document.getElementById('adminOrdersSummary');
+      if (!listEl || !sumEl) return;
+      const f = getAdminOrderFilter();
+      const rows = getFilteredAdminOrders();
+      const paidRows = rows.filter((o) => !['refund', 'refunded', 'cancel', 'expire', 'deny', 'failed'].includes(o.status));
+      const tot = (k) => paidRows.reduce((s, o) => s + o[k], 0);
+      const card = (label, val, cls) => `<div class="p-3 rounded-xl bg-brand-bg border border-brand-border"><p class="text-[10px] text-slate-500">${label}</p><p class="font-display font-extrabold text-sm ${cls}">${val}</p></div>`;
+      sumEl.innerHTML = card('Transaksi', String(paidRows.length), 'text-brand-ink')
+        + card('Total Pembelian', formatRupiah(tot('gross')), 'text-brand-ink')
+        + card('Bagian Seller (60%)', formatRupiah(tot('sellerNet')), 'text-slate-700')
+        + card('Kas Platform', formatRupiah(tot('platform')), 'text-brand-green');
+
+      if (rows.length === 0) {
+        listEl.innerHTML = `<p class="text-xs text-slate-400 py-4 text-center">${(window.ORDERS || []).length === 0 ? 'Belum ada pembelian yang tercatat. Pesanan muncul setelah webhook Midtrans mengonfirmasi pembayaran.' : 'Tidak ada pembelian yang cocok dengan filter.'}</p>`;
+        return;
+      }
+      const shown = rows.slice(0, f.limit);
+      const statusBadge = (st) => ['refund', 'refunded'].includes(st)
+        ? '<span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px] font-extrabold">Refund</span>'
+        : ['cancel', 'expire', 'deny', 'failed'].includes(st)
+          ? '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-600 text-[10px] font-extrabold">Batal</span>'
+          : '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-brand-green text-[10px] font-extrabold">Lunas</span>';
+      listEl.innerHTML = shown.map((o) => `
+        <div class="p-3 rounded-xl bg-brand-bg border border-brand-border text-xs">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-display font-bold text-brand-ink truncate">${escapeHtml(o.product)}</p>
+              <p class="text-[11px] text-slate-600 truncate">Pembeli: <b>${escapeHtml(o.buyerName || o.buyerEmail || '-')}</b>${o.buyerName && o.buyerEmail ? ` <span class="text-slate-400">(${escapeHtml(o.buyerEmail)})</span>` : ''}</p>
+              <p class="text-[11px] text-slate-600 truncate">Seller: ${escapeHtml(o.sellerName || o.sellerEmail || '-')}</p>
+              <p class="text-[10px] text-slate-400 truncate">${escapeHtml(o.timeText)} • ${escapeHtml(o.method)} • <span class="select-all">${escapeHtml(o.id)}</span></p>
+            </div>
+            <div class="text-right shrink-0 space-y-1">
+              <p class="font-display font-extrabold text-sm text-brand-ink">${formatRupiah(o.gross)}</p>
+              ${statusBadge(o.status)}
+              <p class="text-[10px] text-slate-500">Seller ${formatRupiah(o.sellerNet)}</p>
+              <p class="text-[10px] text-brand-green">Platform ${formatRupiah(o.platform)}</p>
+            </div>
+          </div>
+        </div>
+      `).join('') + (rows.length > shown.length ? `
+        <button type="button" onclick="adminSetOrderFilter('limit', ${f.limit + 50})" class="w-full py-2 rounded-xl bg-white border border-brand-border hover:bg-brand-bg text-slate-600 font-display font-bold text-[11px] cursor-pointer">
+          Tampilkan lebih banyak (${rows.length - shown.length} lagi)
+        </button>` : '');
+    }
+
+    function adminSetOrderFilter(key, val) {
+      const f = getAdminOrderFilter();
+      f[key] = val;
+      if (key !== 'limit') f.limit = 50;
+      if (key === 'period') {
+        document.querySelectorAll('[data-orderperiod]').forEach((btn) => {
+          const on = btn.getAttribute('data-orderperiod') === val;
+          btn.className = `px-2.5 py-1.5 rounded-lg text-[11px] font-display font-bold cursor-pointer whitespace-nowrap ${on ? 'bg-brand-ink text-white' : 'bg-white border border-brand-border text-slate-600'}`;
+        });
+      }
+      renderAdminOrdersList();
+    }
+
+    function adminExportOrdersCsv() {
+      const rows = getFilteredAdminOrders();
+      if (rows.length === 0) { showToast('Tidak ada data untuk diunduh.'); return; }
+      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const head = ['Waktu', 'ID Pesanan', 'Produk', 'Pembeli', 'Email Pembeli', 'Seller', 'Email Seller', 'Metode', 'Status', 'Total', 'Bagian Seller', 'Kas Platform'];
+      const lines = [head.map(esc).join(',')].concat(rows.map((o) => [o.timeText, o.id, o.product, o.buyerName, o.buyerEmail, o.sellerName, o.sellerEmail, o.method, o.status, o.gross, o.sellerNet, o.platform].map(esc).join(',')));
+      const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `mutasi-pembelian-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
     function renderAdminDashboardBody() {
       const body = document.getElementById('adminDashboardBody');
       if (!body) return;
 
       document.getElementById('adminRequestCountPill').textContent = String((window.NOTE_REQUESTS || []).length);
       document.getElementById('adminCsCountPill').textContent = String((window.CS_SESSIONS || []).length);
-      const pendingQrisCount = (window.QRIS_SESSIONS || []).filter((s) => s.status === 'PENDING').length;
-      const qrisPill = document.getElementById('adminQrisPendingPill');
-      if (qrisPill) qrisPill.textContent = String(pendingQrisCount);
+      updateAdminOrdersPill();
       const wdPill = document.getElementById('adminWithdrawPendingPill');
       if (wdPill) wdPill.textContent = String((window.WITHDRAWALS || []).filter((w) => (w.status || 'pending') === 'pending').length);
 
@@ -9109,33 +9236,31 @@
             </div>
           </div>
         `;
-      } else if (state.adminTab === 'qris') {
-        const qSessions = window.QRIS_SESSIONS || [];
+      } else if (state.adminTab === 'orders') {
+        const f = getAdminOrderFilter();
+        const periods = [['all', 'Semua'], ['today', 'Hari ini'], ['7d', '7 hari'], ['30d', '30 hari']];
         body.innerHTML = `
           <div class="bg-white border border-brand-border rounded-2xl p-4 space-y-3">
-            <div>
-              <h3 class="font-display font-extrabold text-sm text-brand-ink">Mutasi &amp; Deteksi Pembayaran QRIS Real-Time (${qSessions.length})</h3>
-              <p class="text-[11px] text-slate-500">Klik "Konfirmasi Mutasi Masuk" saat dana QRIS masuk agar layar pembeli otomatis mendeteksi pembayaran dan mengunduh PDF</p>
-            </div>
-            ${qSessions.length === 0 ? `<p class="text-xs text-slate-400">Belum ada sesi tagihan QRIS aktif.</p>` : qSessions.map((qs) => `
-              <div class="p-3.5 rounded-2xl bg-brand-bg border border-brand-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                <div class="space-y-0.5">
-                  <div class="flex items-center gap-2">
-                    <span class="px-2 py-0.5 rounded-full ${qs.status === 'PAID' ? 'bg-emerald-100 text-brand-green' : 'bg-amber-100 text-brand-brown'} font-display font-extrabold text-[10px]">${escapeHtml(qs.qrisSessionId)} • ${qs.status === 'PAID' ? 'LUNAS' : 'MENUNGGU MUTASI'}</span>
-                    <span class="font-display font-extrabold text-brand-green">${formatRupiah(qs.amount)}</span>
-                  </div>
-                  <p class="font-display font-bold text-brand-ink">${escapeHtml(qs.buyerName)} <span class="font-normal text-slate-400">(${escapeHtml(qs.buyerEmail)})</span></p>
-                  <p class="text-[10px] text-slate-500">${qs.detectedSource ? `Sumber: ${escapeHtml(qs.detectedSource)}` : `Dibuat: ${escapeHtml(qs.createdAt || '')}`}</p>
-                </div>
-                ${qs.status === 'PENDING' ? `
-                  <button type="button" onclick="adminVerifyQrisSessionPaid('${escapeHtml(qs.qrisSessionId)}')" class="px-3.5 py-2 rounded-xl bg-brand-green hover:bg-brand-greenHover text-white font-display font-extrabold text-xs cursor-pointer shrink-0">
-                    ✓ Konfirmasi Mutasi Masuk
-                  </button>
-                ` : `<span class="text-[11px] font-display font-extrabold text-brand-green shrink-0">✓ Terdeteksi Otomatis</span>`}
+            <div class="flex items-start justify-between gap-2 flex-wrap">
+              <div>
+                <h3 class="font-display font-extrabold text-sm text-brand-ink">Mutasi Pembelian</h3>
+                <p class="text-[11px] text-slate-500">Pesanan lunas yang dicatat server dari Midtrans. Data diperbarui otomatis.</p>
               </div>
-            `).join('')}
+              <button type="button" onclick="adminExportOrdersCsv()" class="px-3 py-1.5 rounded-xl bg-white border border-brand-border hover:bg-brand-bg text-slate-700 font-display font-bold text-[11px] cursor-pointer inline-flex items-center gap-1.5">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh CSV
+              </button>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input id="adminOrderSearch" type="search" value="${escapeHtml(f.q)}" oninput="adminSetOrderFilter('q', this.value)" placeholder="Cari pembeli, seller, produk, atau ID pesanan" class="flex-1 min-w-0 bg-brand-bg border border-brand-border rounded-xl px-3 py-2 text-xs" />
+              <div class="flex gap-1 overflow-x-auto no-scrollbar">
+                ${periods.map(([k, label]) => `<button type="button" data-orderperiod="${k}" onclick="adminSetOrderFilter('period', '${k}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-display font-bold cursor-pointer whitespace-nowrap ${f.period === k ? 'bg-brand-ink text-white' : 'bg-white border border-brand-border text-slate-600'}">${label}</button>`).join('')}
+              </div>
+            </div>
+            <div id="adminOrdersSummary" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+            <div id="adminOrdersList" class="space-y-2"></div>
           </div>
         `;
+        renderAdminOrdersList();
       } else if (state.adminTab === 'requests') {
         const reqs = window.NOTE_REQUESTS || [];
         body.innerHTML = `
