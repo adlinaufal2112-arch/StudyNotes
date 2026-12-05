@@ -142,12 +142,11 @@ module.exports = async (req, res) => {
     // ---------- Kirim OTP ----------
     if (action === 'send') {
       const purpose = body.purpose === 'login' ? 'login' : 'register';
-      const exists = await authUserExists(email);
+      const ref = otpDoc(db, email);
+      // Dua pengecekan dijalankan bersamaan agar lebih cepat.
+      const [exists, snap] = await Promise.all([authUserExists(email), ref.get()]);
       if (purpose === 'register' && exists) return res.status(409).json({ error: 'Email sudah terdaftar', reason: 'exists' });
       if (purpose === 'login' && !exists) return res.status(404).json({ error: 'Akun tidak ditemukan', reason: 'not_found' });
-
-      const ref = otpDoc(db, email);
-      const snap = await ref.get();
       const now = Date.now();
       const prev = snap.exists ? snap.data() : {};
       if (prev.sentAt && now - prev.sentAt < RESEND_COOLDOWN_MS) {
@@ -158,10 +157,15 @@ module.exports = async (req, res) => {
       if (hourCount >= MAX_SENDS_PER_HOUR) return res.status(429).json({ error: 'Batas kirim OTP per jam tercapai', reason: 'hourly' });
 
       const code = String(crypto.randomInt(100000, 1000000));
-      const mail = await sendEmail(email, code, String(body.name || '').slice(0, 60));
-      if (!mail.ok) return res.status(502).json({ error: 'Gagal mengirim email OTP', reason: 'mail_failed', detail: mail.detail });
-
-      await ref.set({ hash: hashCode(email, code), purpose, expiresAt: now + OTP_TTL_MS, attempts: 0, sentAt: now, hourStart, hourCount: hourCount + 1 });
+      // Simpan kode dan kirim email bersamaan (bukan satu per satu).
+      const [mail] = await Promise.all([
+        sendEmail(email, code, String(body.name || '').slice(0, 60)),
+        ref.set({ hash: hashCode(email, code), purpose, expiresAt: now + OTP_TTL_MS, attempts: 0, sentAt: now, hourStart, hourCount: hourCount + 1 })
+      ]);
+      if (!mail.ok) {
+        await ref.delete().catch(() => {});
+        return res.status(502).json({ error: 'Gagal mengirim email OTP', reason: 'mail_failed', detail: mail.detail });
+      }
       return res.status(200).json({ sent: true, expiresInSec: OTP_TTL_MS / 1000 });
     }
 
@@ -183,20 +187,22 @@ module.exports = async (req, res) => {
       const v = await checkAndConsume(db, email, body.code, 'register');
       if (!v.ok) return res.status(401).json({ error: 'Kode OTP tidak sesuai', reason: v.reason });
 
-      if (await authUserExists(email)) return res.status(409).json({ error: 'Email sudah terdaftar', reason: 'exists' });
-      const existingDoc = await usersCol(db).doc(email).get();
-      if (existingDoc.exists) return res.status(409).json({ error: 'Email sudah terdaftar', reason: 'exists' });
+      const [authExists, existingDoc, refQuery] = await Promise.all([
+        authUserExists(email),
+        usersCol(db).doc(email).get(),
+        referral ? usersCol(db).where('referralCode', '==', referral).limit(1).get() : Promise.resolve(null)
+      ]);
+      if (authExists || existingDoc.exists) return res.status(409).json({ error: 'Email sudah terdaftar', reason: 'exists' });
+      const validRef = Boolean(refQuery && !refQuery.empty);
 
-      let validRef = false;
-      if (referral) {
-        const q = await usersCol(db).where('referralCode', '==', referral).limit(1).get();
-        validRef = !q.empty;
-      }
-      await admin.auth().createUser({ email, password, displayName: name, emailVerified: true });
+      const [, referralCode] = await Promise.all([
+        admin.auth().createUser({ email, password, displayName: name, emailVerified: true }),
+        uniqueReferral(db, name)
+      ]);
 
       const user = {
         name, email, role: 'student', gradeLevel,
-        referralCode: await uniqueReferral(db, name),
+        referralCode,
         referredBy: validRef ? referral : null,
         referralDiscountActive: validRef,
         referralDiscountUsed: false,
