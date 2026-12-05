@@ -77,7 +77,12 @@ async function sendEmail(email, code, name) {
       template_id: TEMPLATE_ID,
       user_id: PUBLIC_KEY,
       accessToken: key,
-      template_params: { to_email: email, otp_code: code, user_name: name || email.split('@')[0] }
+      // Beberapa nama alias agar cocok dengan berbagai template EmailJS (to_email, email, to, dst).
+      template_params: {
+        to_email: email, email, to: email, user_email: email, recipient: email, reply_to: email,
+        otp_code: code, otp: code, code,
+        user_name: name || email.split('@')[0], name: name || email.split('@')[0]
+      }
     })
   });
   if (!r.ok) {
