@@ -198,6 +198,19 @@
       }
     }
 
+    /* Spinner tombol (loading) */
+    @keyframes snSpin { to { transform: rotate(360deg); } }
+    .sn-spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      border-radius: 9999px;
+      border: 2px solid rgba(255, 255, 255, 0.45);
+      border-top-color: #ffffff;
+      animation: snSpin 0.7s linear infinite;
+    }
+
     /* Live CS Typing Indicator Dots */
     @keyframes csDotBounce {
       0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
@@ -2145,7 +2158,7 @@
 
         <div class="flex gap-2">
           <button type="button" onclick="backToCredentialsStep()" class="px-4 py-3 rounded-2xl bg-brand-bg border border-brand-border text-xs font-display font-bold text-slate-600 cursor-pointer">Kembali</button>
-          <button type="button" onclick="verifyOtpCode()" class="flex-1 py-3 rounded-2xl bg-brand-green hover:bg-brand-greenHover text-white font-display font-extrabold text-xs cursor-pointer shadow-xs">Verifikasi &amp; Masuk</button>
+          <button type="button" id="otpVerifyBtn" onclick="verifyOtpCode()" class="flex-1 py-3 rounded-2xl bg-brand-green hover:bg-brand-greenHover text-white font-display font-extrabold text-xs cursor-pointer shadow-xs inline-flex items-center justify-center gap-2">Verifikasi &amp; Masuk</button>
         </div>
       </div>
     </div>
@@ -6692,6 +6705,27 @@
       return rec;
     }
 
+    // Mengubah tombol jadi status memuat (spinner + teks), lalu mengembalikannya seperti semula.
+    function setBtnLoading(btn, on, text) {
+      if (!btn) return;
+      if (on) {
+        if (btn.dataset.loading === '1') return;
+        btn.dataset.loading = '1';
+        btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+        btn.classList.add('opacity-80', 'cursor-wait');
+        btn.innerHTML = '<span class="sn-spinner" aria-hidden="true"></span><span>' + escapeHtml(text || 'Memproses...') + '</span>';
+      } else {
+        if (btn.dataset.loading !== '1') return;
+        btn.innerHTML = btn.dataset.origHtml || btn.innerHTML;
+        btn.dataset.loading = '';
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+        btn.classList.remove('opacity-80', 'cursor-wait');
+      }
+    }
+
     async function callAuthOtp(payload) {
       try {
         const resp = await fetch('/api/auth-otp', {
@@ -6741,16 +6775,28 @@
       }, 1000);
     }
 
-    function showOtpStep(email) {
+    // sending=true: tampilkan layar OTP langsung dengan status "mengirim" agar terasa cepat.
+    function showOtpStep(email, sending) {
       document.getElementById('authCredentialsStep').classList.add('hidden');
       document.getElementById('authOtpStep').classList.remove('hidden');
       document.getElementById('otpTargetEmailText').textContent = email;
       const title = document.querySelector('#otpDeliveryTitle span');
+      const desc = document.getElementById('otpDeliveryDesc');
+      const inp = document.getElementById('otpCodeInput');
+      if (inp) inp.value = '';
+      if (sending) {
+        if (title) title.textContent = 'Mengirim kode ke email Anda...';
+        if (desc) desc.textContent = 'Mohon tunggu sebentar, kode 6 digit sedang dikirim.';
+        return;
+      }
+      markOtpSent();
+    }
+
+    function markOtpSent() {
+      const title = document.querySelector('#otpDeliveryTitle span');
       if (title) title.textContent = 'Kode OTP dikirim ke email Anda';
       const desc = document.getElementById('otpDeliveryDesc');
       if (desc) desc.textContent = 'Masukkan kode 6 digit dari email. Cek folder Inbox atau Spam. Kode berlaku 5 menit.';
-      const inp = document.getElementById('otpCodeInput');
-      if (inp) inp.value = '';
       startOtpCountdown(300);
     }
 
@@ -6768,7 +6814,7 @@
         return;
       }
       const submitBtn = event.target && event.target.querySelector ? event.target.querySelector('button[type="submit"]') : null;
-      if (submitBtn) submitBtn.disabled = true;
+      setBtnLoading(submitBtn, true, state.authMode === 'login' ? 'Memeriksa akun...' : 'Memproses...');
 
       try {
         if (state.authMode === 'login') {
@@ -6779,6 +6825,8 @@
           }
           const existing = (window.USERS || []).find((u) => (u.email || '').toLowerCase() === email);
           const user = existing || ensureUserRecordForAuthEmail(email);
+          state.pendingAuth = { mode: 'login', email, user, remember };
+          showOtpStep(email, true);
           const otp = await callAuthOtp({ action: 'send', email, purpose: 'login', name: user.name });
           if (!otp.ok) {
             // Email OTP tidak terkirim: kata sandi sudah terverifikasi Firebase, jadi tetap boleh masuk.
@@ -6788,24 +6836,26 @@
             loginDirectlyWithUser(email);
             return;
           }
-          state.pendingAuth = { mode: 'login', email, user, remember };
-          showOtpStep(email);
+          markOtpSent();
         } else {
           if (password.length < 6) {
             showToast('Kata sandi minimal 6 karakter.');
             return;
           }
           const referral = (document.getElementById('authReferralInput')?.value || '').trim().toUpperCase();
+          state.pendingAuth = { mode: 'register', email, password, name, gradeLevel: state.regGradeLevel || 'SMA', referral, remember };
+          showOtpStep(email, true);
           const otp = await callAuthOtp({ action: 'send', email, purpose: 'register', name });
           if (!otp.ok) {
+            state.pendingAuth = null;
+            backToCredentialsStep();
             showToast(otpErrorMessage(otp));
             return;
           }
-          state.pendingAuth = { mode: 'register', email, password, name, gradeLevel: state.regGradeLevel || 'SMA', referral, remember };
-          showOtpStep(email);
+          markOtpSent();
         }
       } finally {
-        if (submitBtn) submitBtn.disabled = false;
+        setBtnLoading(submitBtn, false);
       }
     }
 
@@ -6848,6 +6898,11 @@
         return;
       }
 
+      if (state.otpVerifying) return;
+      state.otpVerifying = true;
+      const verifyBtn = document.getElementById('otpVerifyBtn');
+      setBtnLoading(verifyBtn, true, 'Memverifikasi...');
+      try {
       let user = p.user;
       if (p.mode === 'register') {
         const r = await callAuthOtp({
@@ -6874,6 +6929,10 @@
       state.pendingAuth = null;
       if (state.otpTimerInterval) clearInterval(state.otpTimerInterval);
       loginDirectlyWithUser(p.email);
+      } finally {
+        state.otpVerifying = false;
+        setBtnLoading(document.getElementById('otpVerifyBtn'), false);
+      }
     }
 
     function logoutCurrentUser() {
