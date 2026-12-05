@@ -16,9 +16,9 @@ let admin = null;
 let loadError = null;
 try { admin = require('firebase-admin'); } catch (e) { loadError = e; }
 
-const SERVICE_ID = process.env.EMAILJS_SERVICE_ID || 'service_58txwes';
-const TEMPLATE_ID = process.env.EMAILJS_TEMPLATE_ID || 'template_d01k1ve';
-const PUBLIC_KEY = process.env.EMAILJS_PUBLIC_KEY || 'M_QtOzHLr-O76_zXC';
+const SERVICE_ID = process.env.EMAILJS_SERVICE_ID || 'service_uq691kl';
+const TEMPLATE_ID = process.env.EMAILJS_TEMPLATE_ID || 'template_altxtek';
+const PUBLIC_KEY = process.env.EMAILJS_PUBLIC_KEY || 'SUwbHWYpDj-gVXckF';
 const OTP_TTL_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 30 * 1000;
@@ -65,8 +65,10 @@ async function authUserExists(email) {
 }
 
 async function sendEmail(email, code, name) {
-  const key = process.env.EMAILJS_PRIVATE_KEY;
+  // Bersihkan spasi/baris baru/tanda kutip yang sering ikut tersalin saat menempel di Vercel.
+  const key = String(process.env.EMAILJS_PRIVATE_KEY || '').trim().replace(/^["']+|["']+$/g, '').trim();
   if (!key) return { ok: false, detail: 'EMAILJS_PRIVATE_KEY belum diatur' };
+  if (key === PUBLIC_KEY) return { ok: false, detail: 'EMAILJS_PRIVATE_KEY berisi Public Key. Tempel Private Key, bukan Public Key' };
   const r = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
