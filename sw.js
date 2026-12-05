@@ -1,4 +1,4 @@
-// StudyNotes service worker: menampilkan notifikasi chat walau aplikasi ditutup.
+// StudyNotes service worker: menampilkan notifikasi (chat, pesanan, pencairan, dll) walau aplikasi ditutup.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
@@ -7,11 +7,18 @@ self.addEventListener('push', (event) => {
   try { data = event.data ? event.data.json() : {}; } catch (e) { data = { body: event.data ? event.data.text() : '' }; }
   event.waitUntil((async () => {
     const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    // Aplikasi sedang terbuka dan aktif: pop-up + bunyi ditangani halaman sendiri
-    const focused = list.some((c) => c.focused && c.visibilityState === 'visible');
-    if (focused) return;
+    // Aplikasi sedang terbuka dan aktif.
+    const focused = list.filter((c) => c.focused && c.visibilityState === 'visible');
+    if (focused.length) {
+      // Chat: pop-up + bunyi sudah ditangani halaman sendiri. Kejadian lain (pesanan, pencairan, dll):
+      // teruskan ke halaman supaya tampil sebagai pop-up di dalam aplikasi.
+      if (data.kind === 'event') {
+        focused.forEach((c) => c.postMessage({ type: 'sn-push', title: data.title || 'StudyNotes', body: data.body || '', ctx: data.context || '' }));
+      }
+      return;
+    }
     await self.registration.showNotification(data.title || 'StudyNotes', {
-      body: data.body || 'Ada pesan baru',
+      body: data.body || 'Ada pemberitahuan baru',
       tag: data.tag || 'studynotes',
       renotify: true,
       icon: '/icon-192.png',
