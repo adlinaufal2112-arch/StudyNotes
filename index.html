@@ -6700,6 +6700,7 @@
           body: JSON.stringify(payload)
         });
         const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) console.warn('auth-otp gagal:', resp.status, JSON.stringify(data));
         return { ok: resp.ok, status: resp.status, data };
       } catch (e) {
         return { ok: false, status: 0, data: { reason: 'network' } };
