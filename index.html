@@ -13,6 +13,11 @@
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#10b981">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="apple-touch-icon" href="/icon-192.png">
   <!-- Midtrans Snap.js (SANDBOX). Untuk production ganti ke https://app.midtrans.com/snap/snap.js -->
   <script id="midtrans-snap-js" src="https://app.sandbox.midtrans.com/snap/snap.js" data-client-key="Mid-client-UHnb3SgBoM1iDXKM"></script>
   <script>
@@ -1118,7 +1123,7 @@
         </div>
 
         <!-- Cloud Status Pill -->
-        <div id="cloudStatusPill" class="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50/90 border border-emerald-200/80 text-[11px] font-display font-bold text-brand-green shadow-2xs" title="Status Sinkronisasi Real-Time">
+        <div id="cloudStatusPill" style="display:none !important" aria-hidden="true" class="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50/90 border border-emerald-200/80 text-[11px] font-display font-bold text-brand-green shadow-2xs" title="Status Sinkronisasi Real-Time">
           <span id="cloudStatusDot" class="w-2 h-2 rounded-full bg-brand-green animate-pulse"></span>
           <span id="cloudStatusText">Cloud Live</span>
         </div>
@@ -1171,6 +1176,11 @@
           <i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i>
           <span>Study Dashboard</span>
           <span id="shortcutCountDashboard" class="px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-700 text-[10px]">0</span>
+        </button>
+        <button type="button" id="chatTabBtn" onclick="openChatTab()" class="shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer text-slate-600 hover:bg-white hover:text-brand-green">
+          <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
+          <span>Chat</span>
+          <span id="chatTabBadge" class="hidden px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-extrabold">0</span>
         </button>
       </div>
 
@@ -1900,6 +1910,11 @@
       <i data-lucide="graduation-cap" class="w-4 h-4"></i>
       <span>Dashboard</span>
     </button>
+    <button type="button" id="mobileNavBtnChat" onclick="openChatTab()" class="relative flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-display font-bold text-slate-500 hover:text-brand-green cursor-pointer">
+      <i data-lucide="message-circle" class="w-4 h-4"></i>
+      <span>Chat</span>
+      <span id="mobileChatTabBadge" class="hidden absolute top-0 right-3 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-extrabold flex items-center justify-center">0</span>
+    </button>
     <button type="button" onclick="toggleLiveCsWidget(true)" class="flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-display font-bold text-slate-500 hover:text-brand-green cursor-pointer">
       <i data-lucide="headset" class="w-4 h-4"></i>
       <span>Live CS</span>
@@ -2240,9 +2255,13 @@
             <p id="chatHeaderContext" class="text-[11px] text-slate-300 truncate">Tanya detail isi catatan sebelum membeli</p>
           </div>
         </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" id="chatNotifBtn" onclick="SNNotify.enable()" class="px-2.5 py-1.5 rounded-xl text-white text-[11px] font-display font-bold inline-flex items-center gap-1.5 cursor-pointer" style="background:rgba(250,204,21,.28)" title="Aktifkan notifikasi pesan di perangkat ini"></button>
+          <button type="button" id="chatSoundToggleBtn" onclick="SNNotify.toggleSound()" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer" title="Bunyi notifikasi"></button>
         <button onclick="closeSellerChatModal()" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer" aria-label="Tutup Chat">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
+        </div>
       </div>
 
       <!-- Chat Layout -->
@@ -3048,6 +3067,7 @@
           signUp: (email, password) => createUserWithEmailAndPassword(auth, email, password),
           resetPassword: (email) => sendPasswordResetEmail(auth, email),
           signOut: async () => {
+            try { if (window.SNNotify) await window.SNNotify.beforeLogout(); } catch (e) {}
             try { await fbSignOut(auth); } catch (e) {}
             try { await signInAnonymously(auth); } catch (e) {}
           },
@@ -3228,6 +3248,7 @@
           if (typeof window.updateShortcutCounters === 'function') window.updateShortcutCounters();
         });
         bindCol('sn_study_rooms', 'id', 'STUDY_ROOMS', () => {
+          if (window.SNNotify) window.SNNotify.scan();
           if (typeof window.renderStudyRoomsSection === 'function') window.renderStudyRoomsSection();
           if (typeof window.SNChatMarkDelivered === 'function') window.SNChatMarkDelivered();
           if (typeof window.updateShortcutCounters === 'function') window.updateShortcutCounters();
@@ -3265,6 +3286,7 @@
           }
         });
         bindCol('sn_chats', 'threadId', 'CHATS', () => {
+          if (window.SNNotify) window.SNNotify.scan();
           window.CHATS.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
           if (typeof window.updateChatUnreadBadges === 'function') window.updateChatUnreadBadges();
           if (typeof window.SNChatMarkDelivered === 'function') window.SNChatMarkDelivered();
@@ -3283,6 +3305,7 @@
         });
 
         updateCloudStatusUI(true, 'Cloud Live');
+        try { if (window.SNNotify) window.SNNotify.syncSubscription(); } catch (e) {}
 
         if (typeof window.syncLocalLoginLogsToCloud === 'function') {
           window.syncLocalLoginLogsToCloud();
@@ -7823,6 +7846,7 @@
           ? cloud.appendToArray('sn_study_rooms', room.id, 'messages', msg, { ...room })
           : cloud.pushDoc('sn_study_rooms', room.id, room);
         SNChat.trackSend(msg.id, promise, () => window.renderGroupChatFeed());
+        if (window.SNNotify && promise && promise.then) promise.then((ok) => { if (ok) window.SNNotify.notifyPeers('room', room.id, msg.text); });
       }
       window.renderGroupChatFeed(true);
     }
@@ -8291,9 +8315,415 @@
     }
 
     // =========================================================================
+    // TAB CHAT + NOTIFIKASI PESAN (bunyi, pop-up di aplikasi, notifikasi sistem, Web Push)
+    // =========================================================================
+    var SNNotify = window.SNNotify = (function () {
+      const SEEN_KEY = 'sn_notify_seen_v1';
+      const PREF_KEY = 'sn_notify_pref_v1';
+      const SYNC_KEY = 'sn_push_sync_v1';
+      const ICON = '/icon-192.png';
+      const supportsNotif = typeof window !== 'undefined' && 'Notification' in window;
+      const supportsPush = 'serviceWorker' in navigator && 'PushManager' in window;
+      const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isStandalone = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+      const startMs = Date.now();
+
+      function load(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : d; } catch (e) { return d; } }
+      function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+      let seen = load(SEEN_KEY, {});
+      const pref = Object.assign({ sound: true }, load(PREF_KEY, {}));
+      let audioCtx = null;
+      let swReg = null;
+      let pushActive = false;
+      let pendingOpen = null;
+
+      const me = () => String(SNChat.myEmail() || '').toLowerCase();
+      const loggedIn = () => Boolean(state.currentUser && state.currentUser.email);
+      const esc = (s) => escapeHtml(String(s == null ? '' : s));
+
+      // ---------- Bunyi ----------
+      function unlockAudio() {
+        try {
+          if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            audioCtx = new AC();
+          }
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+        } catch (e) {}
+      }
+      ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => window.addEventListener(ev, unlockAudio, { passive: true }));
+
+      function playSound() {
+        if (!pref.sound) return;
+        try {
+          unlockAudio();
+          if (!audioCtx || audioCtx.state !== 'running') return;
+          const t = audioCtx.currentTime;
+          [[880, 0], [1318.5, 0.14]].forEach(([freq, delay]) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = 'sine';
+            o.frequency.value = freq;
+            g.gain.setValueAtTime(0.0001, t + delay);
+            g.gain.exponentialRampToValueAtTime(0.28, t + delay + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + delay + 0.38);
+            o.connect(g);
+            g.connect(audioCtx.destination);
+            o.start(t + delay);
+            o.stop(t + delay + 0.42);
+          });
+        } catch (e) {}
+      }
+      function vibrate() { try { if (navigator.vibrate) navigator.vibrate([180, 80, 180]); } catch (e) {} }
+
+      function toggleSound() {
+        pref.sound = !pref.sound;
+        save(PREF_KEY, pref);
+        if (pref.sound) playSound();
+        showToast(pref.sound ? 'Bunyi notifikasi dinyalakan.' : 'Bunyi notifikasi dimatikan.');
+        renderButtons();
+      }
+
+      // ---------- Tombol di header chat ----------
+      const SVG_BELL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+      const SVG_VOL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>';
+      const SVG_MUTE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></svg>';
+
+      function notifState() {
+        if (!supportsNotif) return 'unsupported';
+        return Notification.permission; // default | granted | denied
+      }
+      function renderButtons() {
+        const snd = document.getElementById('chatSoundToggleBtn');
+        if (snd) {
+          snd.innerHTML = pref.sound ? SVG_VOL : SVG_MUTE;
+          snd.title = pref.sound ? 'Bunyi notifikasi: nyala (klik untuk mematikan)' : 'Bunyi notifikasi: mati (klik untuk menyalakan)';
+          snd.setAttribute('aria-label', snd.title);
+        }
+        const nb = document.getElementById('chatNotifBtn');
+        if (nb) {
+          const st = notifState();
+          const on = st === 'granted';
+          nb.innerHTML = SVG_BELL + '<span class="hidden sm:inline">' + (on ? 'Notifikasi aktif' : st === 'denied' ? 'Notifikasi diblokir' : 'Aktifkan notifikasi') + '</span>';
+          nb.title = on ? 'Notifikasi pesan aktif di perangkat ini' : 'Aktifkan notifikasi pesan di perangkat ini';
+          nb.style.background = on ? 'rgba(16,185,129,.25)' : (st === 'denied' ? 'rgba(244,63,94,.25)' : 'rgba(250,204,21,.28)');
+        }
+      }
+
+      // ---------- Pop-up di dalam aplikasi ----------
+      function host() {
+        let h = document.getElementById('snToastHost');
+        if (!h) {
+          h = document.createElement('div');
+          h.id = 'snToastHost';
+          h.setAttribute('aria-live', 'polite');
+          h.style.cssText = 'position:fixed;z-index:200;top:max(12px,env(safe-area-inset-top));right:12px;left:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none';
+          document.body.appendChild(h);
+        }
+        return h;
+      }
+      function showPopup(o) {
+        const card = document.createElement('div');
+        card.setAttribute('role', 'alert');
+        card.style.cssText = 'pointer-events:auto;cursor:pointer;width:100%;max-width:340px;background:#0f172a;color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);display:flex;gap:10px;align-items:flex-start;transform:translateY(-8px);opacity:0;transition:all .22s ease';
+        card.innerHTML = '<div style="width:34px;height:34px;border-radius:12px;background:#10b981;display:flex;align-items:center;justify-content:center;flex:none">' + SVG_BELL + '</div>'
+          + '<div style="min-width:0;flex:1"><div style="font-weight:800;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(o.title) + '</div>'
+          + '<div style="font-size:12px;color:#cbd5e1;margin-top:2px;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">' + esc(o.body) + '</div>'
+          + (o.action ? '<button type="button" data-act style="margin-top:8px;background:#10b981;color:#fff;border:0;border-radius:10px;padding:6px 12px;font-weight:800;font-size:12px;cursor:pointer">' + esc(o.action.label) + '</button>' : '')
+          + '</div><button type="button" data-x aria-label="Tutup" style="background:transparent;border:0;color:#94a3b8;font-size:18px;line-height:1;cursor:pointer;flex:none">×</button>';
+        const close = () => { card.style.opacity = '0'; card.style.transform = 'translateY(-8px)'; setTimeout(() => card.remove(), 240); };
+        card.addEventListener('click', (e) => {
+          if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-x')) { close(); return; }
+          if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-act')) { try { o.action.fn(); } catch (x) {} close(); return; }
+          if (o.ctx) openCtx(o.ctx);
+          close();
+        });
+        const h = host();
+        while (h.children.length >= 3) h.firstChild.remove();
+        h.appendChild(card);
+        requestAnimationFrame(() => { card.style.opacity = '1'; card.style.transform = 'translateY(0)'; });
+        setTimeout(close, o.action ? 12000 : 6500);
+      }
+
+      // ---------- Buka percakapan dari notifikasi ----------
+      function openCtx(ctx) {
+        const parts = String(ctx || '').split(':');
+        const kind = parts.shift();
+        const id = parts.join(':');
+        if (!id) return;
+        try {
+          if (kind === 'chat') {
+            state.activeChatThreadId = id;
+            openChatInboxModal('chat');
+          } else if (kind === 'room') {
+            navigateToPage('grup');
+            selectActiveStudyRoom(id);
+          }
+        } catch (e) {}
+      }
+      function ctxExists(ctx) {
+        const parts = String(ctx || '').split(':');
+        const kind = parts.shift();
+        const id = parts.join(':');
+        if (kind === 'chat') return (window.CHATS || []).some((t) => t.threadId === id);
+        if (kind === 'room') return (window.STUDY_ROOMS || []).some((r) => String(r.id) === id);
+        return false;
+      }
+      function tryPendingOpen() {
+        if (!pendingOpen || !loggedIn() || !ctxExists(pendingOpen)) return;
+        const c = pendingOpen;
+        pendingOpen = null;
+        try { history.replaceState(null, '', location.pathname); } catch (e) {}
+        openCtx(c);
+      }
+
+      // ---------- Hitung belum dibaca ----------
+      function unreadInfo() {
+        const m = me();
+        const out = { threads: 0, rooms: 0, total: 0 };
+        if (!m || !loggedIn()) return out;
+        SNChat.myThreads().forEach((t) => {
+          const latest = SNChat.latestOtherMs(t.messages, (x) => SNChat.threadMsgSender(t, x));
+          const rec = SNChat.receiptOf(SNChat.sellerCtx(t.threadId), m);
+          if (latest > 0 && latest > Number((rec && rec.readMs) || 0)) out.threads += 1;
+        });
+        (window.STUDY_ROOMS || []).forEach((r) => {
+          if (r.deleted || !SNChat.roomParticipants(r).includes(m)) return;
+          const latest = SNChat.latestOtherMs(r.messages, (x) => String((x && x.senderEmail) || '').toLowerCase());
+          const rec = SNChat.receiptOf(SNChat.roomCtx(r.id), m);
+          if (latest > 0 && latest > Number((rec && rec.readMs) || 0)) out.rooms += 1;
+        });
+        out.total = out.threads + out.rooms;
+        return out;
+      }
+      function renderTabBadge() {
+        const n = unreadInfo().total;
+        ['chatTabBadge', 'mobileChatTabBadge'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.textContent = n > 99 ? '99+' : String(n);
+          el.classList.toggle('hidden', n === 0);
+        });
+        try { document.title = (n > 0 ? '(' + n + ') ' : '') + document.title.replace(/^\(\d+\)\s*/, ''); } catch (e) {}
+      }
+
+      // ---------- Deteksi pesan masuk baru ----------
+      function isViewing(it) {
+        if (document.visibilityState !== 'visible' || !document.hasFocus()) return false;
+        if (it.kind === 'chat') {
+          const modal = document.getElementById('sellerChatModal');
+          return Boolean(modal && !modal.classList.contains('hidden') && state.activeChatThreadId === it.id);
+        }
+        const feed = document.getElementById('groupChatFeed');
+        return Boolean(feed && feed.offsetParent !== null && state.activeShortcut === 'grup' && String(state.activeStudyRoomId) === String(it.id));
+      }
+
+      function systemNotify(title, body, ctx) {
+        if (!supportsNotif || Notification.permission !== 'granted') return;
+        const opts = { body, tag: ctx, renotify: true, icon: ICON, badge: ICON, data: { url: '/?open=' + encodeURIComponent(ctx), ctx } };
+        try {
+          if (swReg && swReg.showNotification) { swReg.showNotification(title, opts); return; }
+          const n = new Notification(title, opts);
+          n.onclick = () => { window.focus(); openCtx(ctx); n.close(); };
+        } catch (e) {}
+      }
+
+      function announce(it, m, count) {
+        const sender = m.senderName || 'Pesan baru';
+        const title = it.kind === 'room' ? it.name : sender;
+        let body = (it.kind === 'room' ? sender + ': ' : '') + String(m.text || '').replace(/\s+/g, ' ').slice(0, 100);
+        if (count > 1) body += ' (+' + (count - 1) + ' pesan lain)';
+        if (document.visibilityState === 'visible') {
+          showPopup({ title, body, ctx: it.ctx });
+        } else if (!pushActive) {
+          systemNotify(title, body, it.ctx);
+        }
+        playSound();
+        vibrate();
+      }
+
+      function scan() {
+        tryPendingOpen();
+        const m = me();
+        if (!m || !loggedIn()) { renderTabBadge(); return; }
+        const items = [];
+        SNChat.myThreads().forEach((t) => items.push({
+          kind: 'chat', id: t.threadId, ctx: SNChat.sellerCtx(t.threadId), msgs: t.messages || [],
+          senderOf: (x) => SNChat.threadMsgSender(t, x), name: t.productTitle || 'Chat'
+        }));
+        (window.STUDY_ROOMS || []).forEach((r) => {
+          if (r.deleted || !SNChat.roomParticipants(r).includes(m)) return;
+          items.push({
+            kind: 'room', id: r.id, ctx: SNChat.roomCtx(r.id), msgs: r.messages || [],
+            senderOf: (x) => String((x && x.senderEmail) || '').toLowerCase(), name: r.name || 'Grup Belajar'
+          });
+        });
+        const now = Date.now();
+        let shown = 0;
+        items.forEach((it) => {
+          const key = m + '|' + it.ctx;
+          const since = key in seen ? seen[key] : startMs;
+          let latest = since;
+          const fresh = [];
+          it.msgs.forEach((x) => {
+            const ms = Number((x && x.createdAtMs) || 0);
+            if (!x || ms <= since) return;
+            if (ms > latest) latest = ms;
+            if (x.system || x.auto || it.senderOf(x) === m) return;
+            if (now - ms > 10 * 60 * 1000) return;
+            fresh.push(x);
+          });
+          seen[key] = latest;
+          if (!fresh.length || isViewing(it) || shown >= 3) return;
+          shown += 1;
+          announce(it, fresh[fresh.length - 1], fresh.length);
+        });
+        save(SEEN_KEY, seen);
+        renderTabBadge();
+      }
+
+      // ---------- Web Push (notifikasi walau aplikasi ditutup) ----------
+      function b64ToU8(s) {
+        const pad = '='.repeat((4 - (s.length % 4)) % 4);
+        const raw = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
+        const out = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+        return out;
+      }
+      async function idToken() {
+        const A = window.__SN_AUTH__;
+        return A && A.currentEmail && A.currentEmail() ? A.getIdToken() : '';
+      }
+      async function post(path, body) {
+        const token = await idToken();
+        if (!token) return null;
+        const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) });
+        return r;
+      }
+      async function ensureSW() {
+        if (!('serviceWorker' in navigator)) return null;
+        if (swReg) return swReg;
+        try {
+          swReg = await navigator.serviceWorker.register('/sw.js');
+          await navigator.serviceWorker.ready;
+        } catch (e) { swReg = null; }
+        return swReg;
+      }
+      async function subscribePush() {
+        if (!supportsPush || !loggedIn()) return false;
+        const reg = await ensureSW();
+        if (!reg) return false;
+        const kr = await fetch('/api/push-key');
+        if (!kr.ok) return false;
+        const { key } = await kr.json();
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) }); }
+          catch (e) { return false; }
+        }
+        const r = await post('/api/push-subscribe', { action: 'subscribe', subscription: sub.toJSON() });
+        if (!r || !r.ok) return false;
+        save(SYNC_KEY, { email: me(), endpoint: sub.endpoint });
+        pushActive = true;
+        return true;
+      }
+      async function enable() {
+        if (!supportsNotif) { showToast('Browser ini belum mendukung notifikasi.'); return; }
+        if (!loggedIn()) { showToast('Masuk dulu untuk mengaktifkan notifikasi.'); return; }
+        if (isIOS && !isStandalone()) {
+          showToast('Di iPhone/iPad: ketuk Bagikan → "Tambahkan ke Layar Utama", lalu buka StudyNotes dari ikon itu dan aktifkan lagi.');
+          return;
+        }
+        if (Notification.permission === 'denied') {
+          showToast('Notifikasi diblokir. Buka pengaturan situs di browser dan izinkan notifikasi.');
+          renderButtons();
+          return;
+        }
+        let perm = Notification.permission;
+        if (perm !== 'granted') perm = await Notification.requestPermission();
+        renderButtons();
+        if (perm !== 'granted') { showToast('Izin notifikasi tidak diberikan.'); return; }
+        unlockAudio();
+        playSound();
+        const ok = await subscribePush();
+        showToast(ok ? 'Notifikasi aktif di perangkat ini, termasuk saat aplikasi ditutup.' : 'Notifikasi aktif saat StudyNotes terbuka. Notifikasi saat ditutup belum tersedia di perangkat/server ini.');
+      }
+      async function syncSubscription() {
+        renderButtons();
+        if (!supportsPush || !loggedIn() || !supportsNotif || Notification.permission !== 'granted') return;
+        const s = load(SYNC_KEY, {});
+        const reg = await ensureSW();
+        if (!reg) return;
+        const sub = await reg.pushManager.getSubscription();
+        if (sub && s.email === me() && s.endpoint === sub.endpoint) { pushActive = true; return; }
+        await subscribePush();
+      }
+      async function beforeLogout() {
+        try {
+          if (!swReg && 'serviceWorker' in navigator) swReg = await navigator.serviceWorker.getRegistration('/sw.js');
+          const sub = swReg && swReg.pushManager ? await swReg.pushManager.getSubscription() : null;
+          if (sub) {
+            await post('/api/push-subscribe', { action: 'unsubscribe', endpoint: sub.endpoint });
+            await sub.unsubscribe();
+          }
+        } catch (e) {}
+        pushActive = false;
+        save(SYNC_KEY, {});
+      }
+      function notifyPeers(kind, id, text) {
+        try {
+          post('/api/push-send', { kind, id, text: String(text || '') }).catch(() => {});
+        } catch (e) {}
+      }
+
+      // Ajakan sekali pakai di Chat tab bila notifikasi belum diaktifkan
+      function maybePrompt() {
+        if (!supportsNotif || Notification.permission !== 'default') return;
+        const last = Number(pref.promptedAt || 0);
+        if (Date.now() - last < 3 * 24 * 3600 * 1000) return;
+        pref.promptedAt = Date.now();
+        save(PREF_KEY, pref);
+        showPopup({ title: 'Aktifkan notifikasi pesan?', body: 'Dapatkan bunyi dan pop-up saat ada pesan baru, juga di HP.', action: { label: 'Aktifkan', fn: enable } });
+      }
+
+      // ---------- Inisialisasi ----------
+      try {
+        const p = new URLSearchParams(location.search).get('open');
+        if (p && /^(chat|room):/.test(p)) pendingOpen = p;
+      } catch (e) {}
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', (e) => {
+          if (e.data && e.data.type === 'sn-open' && e.data.ctx) openCtx(e.data.ctx);
+        });
+        window.addEventListener('load', () => { ensureSW(); });
+      }
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { renderTabBadge(); try { SNChat.markReadVisible(); } catch (e) {} } });
+      setInterval(() => { renderTabBadge(); tryPendingOpen(); }, 4000);
+
+      return { scan, renderTabBadge, renderButtons, unreadInfo, toggleSound, enable, syncSubscription, beforeLogout, notifyPeers, maybePrompt, openCtx, playSound };
+    })();
+
+    // Tab Chat (bar atas & navigasi bawah mobile)
+    window.openChatTab = function () {
+      if (!state.currentUser || !state.currentUser.email) {
+        openAuthModal('login');
+        showToast('Masuk dulu untuk membuka chat.');
+        return;
+      }
+      const info = SNNotify.unreadInfo();
+      if (info.threads === 0 && info.rooms > 0) navigateToPage('grup');
+      else openChatInboxModal();
+      SNNotify.renderButtons();
+      SNNotify.maybePrompt();
+    };
+
+    // =========================================================================
     // CHAT WITH SELLER MODAL
     // =========================================================================
     window.updateChatUnreadBadges = function () {
+      if (window.SNNotify) SNNotify.renderTabBadge();
       const badge = document.getElementById('sellerUnreadChatBadge');
       if (!badge) return;
       const me = SNChat.myEmail();
@@ -8355,6 +8785,7 @@
       }
       document.body.style.overflow = 'hidden';
       window.renderSellerChatModal();
+      if (window.SNNotify) SNNotify.renderButtons();
     }
 
     function openChatThread(threadId) {
@@ -8531,6 +8962,7 @@
           ? cloud.appendToArray('sn_chats', thread.threadId, 'messages', msg, { ...thread })
           : cloud.pushDoc('sn_chats', thread.threadId, thread);
         SNChat.trackSend(msg.id, promise, () => window.renderSellerChatModal());
+        if (window.SNNotify && promise && promise.then) promise.then((ok) => { if (ok) window.SNNotify.notifyPeers('chat', thread.threadId, msg.text); });
       }
       window.renderSellerChatModal(true);
     }
