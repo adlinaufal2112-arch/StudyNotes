@@ -39,4 +39,50 @@ async function sendToEmails(emails, payload) {
   return { sent };
 }
 
-module.exports = { webpush, subId, subsCol, sendToEmails };
+// ---------- Notifikasi kejadian (pembelian, pencairan, ulasan, dll) ----------
+
+// Semua admin: dari env ADMIN_EMAILS, daftar di server.js (jika ada), dan pengguna ber-role admin.
+async function adminEmails() {
+  const set = new Set();
+  String(process.env.ADMIN_EMAILS || '').split(',').forEach((e) => { e = e.trim().toLowerCase(); if (e) set.add(e); });
+  [S.ADMIN_EMAILS, S.adminEmails].forEach((l) => {
+    if (Array.isArray(l)) l.forEach((e) => { e = String(e || '').toLowerCase(); if (e) set.add(e); });
+  });
+  try {
+    const snap = await S.col('sn_users').where('role', '==', 'admin').get();
+    snap.docs.forEach((d) => { const e = String(d.data().email || d.id || '').toLowerCase(); if (e) set.add(e); });
+  } catch (e) { console.warn('adminEmails query gagal', e && e.message); }
+  return Array.from(set);
+}
+
+// Penanda "sudah dikirim" supaya satu kejadian tidak memunculkan notifikasi dua kali.
+async function once(key) {
+  const id = S.crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 40);
+  try {
+    await S.db().collection('private_push_events').doc(id).create({ key: String(key).slice(0, 200), atMs: Date.now() });
+    return true;
+  } catch (e) {
+    const dup = e && (e.code === 6 || /ALREADY_EXISTS/i.test(String(e.message || '')));
+    if (dup) return false;
+    console.warn('push once error', e && e.message);
+    return true;
+  }
+}
+
+function rupiah(n) {
+  return 'Rp ' + String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+// ctx: penanda halaman yang dibuka saat notifikasi diklik, mis. 'evt:orders'.
+function eventPayload(title, body, ctx) {
+  return {
+    kind: 'event',
+    title: String(title).slice(0, 80),
+    body: String(body).slice(0, 140),
+    tag: ctx,
+    context: ctx,
+    url: '/?open=' + encodeURIComponent(ctx)
+  };
+}
+
+module.exports = { webpush, subId, subsCol, sendToEmails, adminEmails, once, rupiah, eventPayload };
