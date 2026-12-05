@@ -895,6 +895,30 @@
       #welcomeScreen, #welcomeScreen.wl-hidden { transition: none; }
     }
   </style>
+
+  <style>
+    /* ===== Chat grup ala WhatsApp ===== */
+    .wa-chat-wallpaper{background-color:#EFE7DD;background-image:radial-gradient(rgba(11,93,82,.07) 1.2px,transparent 1.2px);background-size:18px 18px}
+    html.dark .wa-chat-wallpaper{background-color:#0B141A;background-image:radial-gradient(rgba(255,255,255,.04) 1.2px,transparent 1.2px)}
+    .wa-bubble-in{background:#fff;color:#111B21;border:0 !important}
+    .wa-bubble-out{background:#D9FDD3;color:#111B21}
+    html.dark .wa-bubble-in{background:#202C33;color:#E9EDEF}
+    html.dark .wa-bubble-out{background:#005C4B;color:#E9EDEF}
+    .wa-bubble-out .sn-ticks.sent,.wa-bubble-out .sn-ticks.delivered{color:#667781}
+    .wa-bubble-out .sn-ticks.read{color:#53bdeb}
+    .wa-pill{background:rgba(255,255,255,.92);color:#54656F;box-shadow:0 1px 1px rgba(11,20,26,.13)}
+    html.dark .wa-pill{background:rgba(32,44,51,.95);color:#8696A0}
+    .wa-pill-sys{background:rgba(255,243,196,.95);color:#54656F}
+    html.dark .wa-pill-sys{background:rgba(32,44,51,.95)}
+    .wa-header{background:#0B5D52;color:#fff}
+    html.dark .wa-header{background:#202C33}
+    .wa-footer{background:#F0F2F5}
+    html.dark .wa-footer{background:#202C33}
+    html.dark .wa-footer input{background:#2A3942 !important;color:#E9EDEF !important;border-color:#2A3942 !important}
+    html.dark #studyRoomDetailCard .wa-member-name{color:#F1F5F9}
+    #studyRoomDetailCard .wa-member-dot{border-color:#fff}
+    html.dark #studyRoomDetailCard .wa-member-dot{border-color:#111827}
+  </style>
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-brand-yellowSoft selection:text-brand-brown">
 
@@ -1693,12 +1717,12 @@
           </div>
 
           <div class="space-y-1">
-            <label for="newRoomMaxMembersSelect" class="block text-xs font-semibold text-slate-700">Batas Anggota Grup Kecil</label>
+            <label for="newRoomMaxMembersSelect" class="block text-xs font-semibold text-slate-700">Batas Anggota (maks. 36)</label>
             <select id="newRoomMaxMembersSelect" class="w-full px-3.5 py-2.5 rounded-2xl bg-brand-bg border border-brand-border text-xs font-semibold text-brand-ink focus:outline-none focus:border-brand-green">
-              <option value="5">Maks. 5 Anggota</option>
-              <option value="6" selected>Maks. 6 Anggota</option>
-              <option value="8">Maks. 8 Anggota</option>
-              <option value="10">Maks. 10 Anggota</option>
+              <option value="12">Maks. 12 Anggota</option>
+              <option value="20">Maks. 20 Anggota</option>
+              <option value="30">Maks. 30 Anggota</option>
+              <option value="36" selected>Maks. 36 Anggota</option>
             </select>
           </div>
         </div>
@@ -4014,6 +4038,7 @@
             ? seedRoom.messages.map((m) => ({ ...m }))
             : [];
         }
+        rm.maxMembers = Math.min(36, Number(rm.maxMembers) || 36);
         rm.messages.sort((a, b) => Number(a.createdAtMs || 0) - Number(b.createdAtMs || 0));
       });
     };
@@ -4894,7 +4919,7 @@
 
       // Ada snapshot mengetik / tanda terima baru
       function onRealtime(colName) {
-        if (colName === 'sn_typing') { renderTypingIndicators(); return; }
+        if (colName === 'sn_typing') { renderTypingIndicators(); if (window.renderGroupHeaderStatus) window.renderGroupHeaderStatus(); return; }
         // tanda terima: hanya perbarui centang
         const modal = document.getElementById('sellerChatModal');
         if (modal && !modal.classList.contains('hidden') && typeof window.renderSellerChatModal === 'function') window.renderSellerChatModal();
@@ -4902,7 +4927,7 @@
         if (typeof window.updateChatUnreadBadges === 'function') window.updateChatUnreadBadges();
       }
 
-      setInterval(() => { renderTypingIndicators(); markReadVisible(); }, 2000);
+      setInterval(() => { renderTypingIndicators(); markReadVisible(); if (window.renderGroupHeaderStatus) window.renderGroupHeaderStatus(); if (window.renderGroupMemberList) window.renderGroupMemberList(); }, 2000);
       document.addEventListener('visibilitychange', markReadVisible);
       window.addEventListener('scroll', () => { clearTimeout(window.__SN_readTimer); window.__SN_readTimer = setTimeout(markReadVisible, 400); }, { passive: true });
       window.addEventListener('pagehide', () => { Object.keys(lastTypingPush).forEach(stopTyping); });
@@ -4911,7 +4936,7 @@
       window.SNChatMarkDelivered = markDelivered;
 
       return {
-        pending, newId, sellerCtx, roomCtx, threadParticipants, threadMsgSender, roomParticipants,
+        pending, newId, sellerCtx, roomCtx, threadParticipants, threadMsgSender, roomParticipants, typingNames,
         myThreads, receiptOf, statusOf, ticksHtml, trackSend, onTyping, stopTyping,
         renderTypingIndicators, updateFeed, markReadVisible, markDelivered, latestOtherMs, myEmail
       };
@@ -7406,6 +7431,137 @@
     // =========================================================================
     // STUDY ROOMS (RUANG BELAJAR BARENG & CHAT GRUP)
     // =========================================================================
+    const ROOM_MAX_MEMBERS = 36;
+    const WA_NAME_COLORS = ['#128C7E','#C2185B','#6A1B9A','#E65100','#1565C0','#2E7D32','#AD1457','#00838F','#8D6E63','#5E35B1'];
+
+    function roomMaxMembers(room) { return Math.min(ROOM_MAX_MEMBERS, Number(room && room.maxMembers) || ROOM_MAX_MEMBERS); }
+    function isRoomMember(room, email) {
+      const low = String(email || '').toLowerCase();
+      return Boolean(low) && ((room && room.members) || []).some((m) => String(m.email || '').toLowerCase() === low);
+    }
+    function senderColor(email) {
+      let h = 0; const s = String(email || '');
+      for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+      return WA_NAME_COLORS[h % WA_NAME_COLORS.length];
+    }
+    function roomMemberPresence(m) {
+      const email = String(m.email || '').toLowerCase();
+      const rec = (window.USERS || []).find((u) => String(u.email || '').toLowerCase() === email) || { email };
+      const p = (window.__SN_PRESENCE_MAP__ || {})[email];
+      return { online: isUserCurrentlyOnline(rec), ms: Number((p && p.lastSeenMs) || rec.lastSeenMs || 0) };
+    }
+    function formatLastSeen(ms) {
+      if (!ms) return 'belum pernah aktif';
+      const min = Math.floor((Date.now() - ms) / 60000);
+      if (min < 1) return 'terakhir dilihat baru saja';
+      if (min < 60) return `terakhir dilihat ${min} menit lalu`;
+      const d = new Date(ms), now = new Date(), y = new Date(now);
+      y.setDate(now.getDate() - 1);
+      const clock = formatShortClock(ms);
+      if (d.toDateString() === now.toDateString()) return `terakhir dilihat hari ini ${clock}`;
+      if (d.toDateString() === y.toDateString()) return `terakhir dilihat kemarin ${clock}`;
+      return 'terakhir dilihat ' + d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+    }
+    function formatChatDayLabel(ms) {
+      const d = new Date(ms), now = new Date(), y = new Date(now);
+      y.setDate(now.getDate() - 1);
+      if (d.toDateString() === now.toDateString()) return 'Hari ini';
+      if (d.toDateString() === y.toDateString()) return 'Kemarin';
+      return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    async function joinStudyRoom(roomId) {
+      const u = getActiveUserRecord();
+      if (!u || !u.email) { openAuthModal('login'); showToast('Masuk dulu untuk bergabung ke grup.'); return; }
+      const room = (window.STUDY_ROOMS || []).find((r) => String(r.id) === String(roomId));
+      if (!room || room.deleted) return;
+      const email = String(u.email).toLowerCase();
+      if (isRoomMember(room, email)) return;
+      const max = roomMaxMembers(room);
+      if ((room.members || []).length >= max) { showToast(`Grup penuh (${max}/${max} anggota).`); return; }
+      const now = Date.now();
+      const member = { name: u.name, email, roleLabel: 'Anggota', joinedAt: new Date(now).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) };
+      const sys = { id: SNChat.newId('GMSG'), system: true, senderName: u.name, senderEmail: email, text: `${u.name} bergabung ke grup`, time: formatShortClock(now), createdAtMs: now };
+      if (!Array.isArray(room.members)) room.members = [];
+      if (!Array.isArray(room.messages)) room.messages = [];
+      room.members.push(member);
+      room.messages.push(sys);
+      persistStore(true);
+      renderStudyRoomsSection();
+      window.updateShortcutCounters();
+      showToast(`Kamu bergabung ke "${room.name}"!`);
+      const cloud = window.__SN_CLOUD__;
+      if (cloud && cloud.ready) {
+        if (cloud.isInCloud && cloud.isInCloud('sn_study_rooms', room.id)) {
+          await cloud.appendToArray('sn_study_rooms', room.id, 'members', member, { id: room.id });
+          await cloud.appendToArray('sn_study_rooms', room.id, 'messages', sys, { id: room.id });
+        } else {
+          await cloud.pushDoc('sn_study_rooms', room.id, room);
+        }
+      }
+    }
+
+    function leaveStudyRoom(roomId) {
+      const room = (window.STUDY_ROOMS || []).find((r) => String(r.id) === String(roomId));
+      const actor = getCurrentActorInfo();
+      if (!room || room.deleted || !isRoomMember(room, actor.email)) return;
+      if (!confirm(`Keluar dari grup "${room.name}"?`)) return;
+      const now = Date.now();
+      room.members = (room.members || []).filter((m) => String(m.email || '').toLowerCase() !== actor.email);
+      if (!Array.isArray(room.messages)) room.messages = [];
+      room.messages.push({ id: SNChat.newId('GMSG'), system: true, senderName: actor.name, senderEmail: actor.email, text: `${actor.name} keluar dari grup`, time: formatShortClock(now), createdAtMs: now });
+      SNChat.stopTyping(SNChat.roomCtx(room.id));
+      persistStore(true);
+      if (window.__SN_CLOUD__ && window.__SN_CLOUD__.ready) window.__SN_CLOUD__.pushDoc('sn_study_rooms', room.id, room);
+      renderStudyRoomsSection();
+      window.updateShortcutCounters();
+      showToast('Kamu keluar dari grup.');
+    }
+
+    // Status di header: "sedang mengetik..." atau "N online"
+    window.renderGroupHeaderStatus = function () {
+      const el = document.getElementById('groupHeaderStatus');
+      if (!el) return;
+      const room = (window.STUDY_ROOMS || []).find((r) => String(r.id) === String(el.dataset.roomId));
+      if (!room || room.deleted) return;
+      const names = SNChat.typingNames(SNChat.roomCtx(room.id));
+      if (names.length) {
+        el.textContent = names.length === 1 ? `${names[0]} sedang mengetik...`
+          : names.length === 2 ? `${names[0]} dan ${names[1]} sedang mengetik...` : `${names.length} orang sedang mengetik...`;
+        el.classList.add('text-emerald-300', 'font-semibold');
+        return;
+      }
+      const online = (room.members || []).filter((m) => roomMemberPresence(m).online).length;
+      el.textContent = `${online} online • ${(room.members || []).length}/${roomMaxMembers(room)} anggota`;
+      el.classList.remove('text-emerald-300', 'font-semibold');
+    };
+
+    // Daftar anggota + titik online/offline
+    window.renderGroupMemberList = function () {
+      const box = document.getElementById('groupMemberList');
+      if (!box) return;
+      const room = (window.STUDY_ROOMS || []).find((r) => String(r.id) === String(box.dataset.roomId));
+      if (!room || room.deleted) return;
+      const rows = (room.members || []).map((m) => ({ m, ...roomMemberPresence(m) }))
+        .sort((a, b) => (Number(b.online) - Number(a.online)) || (b.ms - a.ms));
+      const online = rows.filter((r) => r.online).length;
+      const cnt = document.getElementById('groupMemberCount');
+      if (cnt) cnt.textContent = `${online} online • ${rows.length}/${roomMaxMembers(room)}`;
+      const html = rows.map(({ m, online: on, ms }) => `
+        <div class="flex items-center gap-2.5 py-1.5">
+          <div class="relative shrink-0">
+            <span class="w-9 h-9 rounded-full text-white font-display font-extrabold text-xs flex items-center justify-center" style="background:${senderColor(m.email)}">${escapeHtml((m.name || '?').charAt(0).toUpperCase())}</span>
+            <span class="wa-member-dot absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 ${on ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="wa-member-name text-xs font-display font-bold text-brand-ink truncate">${escapeHtml(m.name)}${String(m.email || '').toLowerCase() === SNChat.myEmail() ? ' <span class="text-slate-400 font-normal">(Kamu)</span>' : ''}</p>
+            <p class="text-[10px] ${on ? 'text-emerald-600 font-semibold' : 'text-slate-400'} truncate">${on ? 'online' : escapeHtml(formatLastSeen(ms))}</p>
+          </div>
+          <span class="text-[9px] text-slate-400 shrink-0">${escapeHtml(m.roleLabel || '')}</span>
+        </div>`).join('') || '<p class="text-xs text-slate-400">Belum ada anggota.</p>';
+      if (box.__lastHtml !== html) { box.innerHTML = html; box.__lastHtml = html; }
+    };
+
     function setStudyRoomClassFilter(cls) {
       state.roomClassFilter = cls;
       document.querySelectorAll('.room-class-pill').forEach((btn) => {
@@ -7463,7 +7619,7 @@
       const actor = getCurrentActorInfo();
       const name = (document.getElementById('newRoomNameInput')?.value || '').trim();
       const classLevel = document.getElementById('newRoomClassSelect')?.value || 'Kelas 12 SMA';
-      const maxMembers = Number(document.getElementById('newRoomMaxMembersSelect')?.value || 6);
+      const maxMembers = Math.min(36, Number(document.getElementById('newRoomMaxMembersSelect')?.value) || 36);
       const goal = (document.getElementById('newRoomGoalInput')?.value || '').trim();
       const schedule = (document.getElementById('newRoomScheduleInput')?.value || '').trim() || 'Target Mingguan';
       if (!name || !goal) return;
@@ -7518,6 +7674,7 @@
       const room = (window.STUDY_ROOMS || []).find((r) => String(r.id) === String(roomId));
       if (!room || room.deleted) return;
       const actor = getCurrentActorInfo();
+      if (!isRoomMember(room, actor.email)) { showToast('Gabung ke grup dulu untuk mengirim pesan.'); return; }
       if (!Array.isArray(room.messages)) room.messages = [];
       const now = Date.now();
       const msg = {
@@ -7608,7 +7765,7 @@
           <article onclick="selectActiveStudyRoom('${escapeHtml(rm.id)}')" class="bg-white border ${isSelected ? 'border-brand-green ring-2 ring-emerald-500/20' : 'border-brand-border'} rounded-3xl p-5 space-y-3 cursor-pointer transition">
             <div class="flex items-center justify-between gap-2">
               <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-brand-green font-display font-extrabold text-[10px]">${escapeHtml(rm.classLevel)}</span>
-              <span class="text-[11px] font-semibold text-slate-500">${(rm.members || []).length}/${rm.maxMembers || 6} Anggota</span>
+              <span class="text-[11px] font-semibold text-slate-500 inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full ${(rm.members || []).some((m) => roomMemberPresence(m).online) ? 'bg-emerald-500' : 'bg-slate-300'}"></span>${(rm.members || []).length}/${roomMaxMembers(rm)} Anggota</span>
             </div>
             <div>
               <h3 class="font-display font-extrabold text-base text-brand-ink">${escapeHtml(rm.name)}</h3>
@@ -7628,11 +7785,14 @@
         return;
       }
 
-      // Susunan kartu hanya dibangun ulang kalau grup/strukturnya berubah.
-      // Pesan baru & status online cukup memperbarui bagian chat, sehingga scroll & ketikan tidak hilang.
+      const me = SNChat.myEmail();
+      const isMember = isRoomMember(activeRoom, me);
+      const maxM = roomMaxMembers(activeRoom);
+      const memberCount = (activeRoom.members || []).length;
+      const full = memberCount >= maxM;
       const layoutKey = JSON.stringify([
-        activeRoom.id, activeRoom.name, activeRoom.classLevel, activeRoom.creatorName,
-        (activeRoom.members || []).length, canDeleteStudyRoom(activeRoom), activeRoom.targets || []
+        activeRoom.id, activeRoom.name, activeRoom.classLevel, activeRoom.goal, activeRoom.schedule,
+        activeRoom.creatorName, memberCount, maxM, isMember, canDeleteStudyRoom(activeRoom), activeRoom.targets || []
       ]);
       if (detailCard.dataset.layoutKey === layoutKey && document.getElementById('groupChatFeed')) {
         window.renderGroupChatFeed();
@@ -7643,63 +7803,84 @@
       const hadFocus = prevInput && document.activeElement === prevInput;
       detailCard.dataset.layoutKey = layoutKey;
       detailCard.dataset.roomId = String(activeRoom.id);
+      const rid = escapeHtml(activeRoom.id);
+
+      const composer = isMember ? `
+        <form onsubmit="handleSendGroupChatMessage(event, '${rid}')" class="wa-footer flex items-center gap-2 px-3 py-2.5">
+          <input type="text" id="groupChatMessageInput" required autocomplete="off" placeholder="Ketik pesan" oninput="SNChat.onTyping(SNChat.roomCtx('${rid}'), this.value)" onblur="SNChat.stopTyping(SNChat.roomCtx('${rid}'))" class="flex-1 min-w-0 bg-white border border-white rounded-full px-4 py-2.5 text-base sm:text-sm text-slate-800 focus:outline-none">
+          <button type="submit" aria-label="Kirim" onmousedown="event.preventDefault()" class="w-10 h-10 rounded-full bg-[#00A884] hover:bg-[#008F6F] text-white flex items-center justify-center cursor-pointer shrink-0">
+            <i data-lucide="send" class="w-4 h-4"></i>
+          </button>
+        </form>` : `
+        <div class="wa-footer px-3 py-3 flex items-center justify-between gap-3">
+          <p class="text-xs text-slate-500">${full ? `Grup penuh (${maxM}/${maxM}).` : 'Gabung ke grup untuk ikut mengobrol.'}</p>
+          <button type="button" ${full ? 'disabled' : ''} onclick="joinStudyRoom('${rid}')" class="px-4 py-2 rounded-full ${full ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-[#00A884] hover:bg-[#008F6F] text-white cursor-pointer'} font-display font-extrabold text-xs shrink-0">Gabung Grup</button>
+        </div>`;
 
       detailCard.innerHTML = `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-brand-border">
-          <div>
-            <span class="text-[10px] font-display font-extrabold uppercase text-brand-green">${escapeHtml(activeRoom.classLevel)} • Workspace Grup</span>
-            <h3 class="font-display font-extrabold text-lg text-brand-ink">${escapeHtml(activeRoom.name)}</h3>
-            <p class="text-[10px] text-slate-400">Dibuat oleh ${escapeHtml(activeRoom.creatorName || 'Anggota')}</p>
+        <div class="grid lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-8 order-1 rounded-2xl overflow-hidden border border-brand-border flex flex-col min-w-0">
+            <div class="wa-header flex items-center gap-3 px-4 py-3">
+              <span class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center shrink-0"><i data-lucide="users-round" class="w-5 h-5"></i></span>
+              <div class="min-w-0 flex-1">
+                <h3 class="font-display font-extrabold text-sm truncate">${escapeHtml(activeRoom.name)}</h3>
+                <p id="groupHeaderStatus" data-room-id="${rid}" class="text-[11px] text-white/80 truncate">memuat...</p>
+              </div>
+              ${canDeleteStudyRoom(activeRoom) ? `
+                <button type="button" onclick="deleteStudyRoom('${rid}')" title="Hapus Grup" aria-label="Hapus Grup" class="p-2 rounded-full hover:bg-white/15 cursor-pointer shrink-0"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+            </div>
+            <div class="wa-chat-wallpaper relative">
+              <div id="groupChatFeed" data-room-id="${rid}" class="space-y-1.5 h-[26rem] overflow-y-auto overscroll-contain px-3 py-3" style="overflow-anchor:none"></div>
+              <div id="groupTypingIndicator" data-room-id="${rid}" class="hidden absolute left-3 bottom-2 items-center gap-2 text-[11px] wa-pill rounded-full px-3 py-1">
+                <span class="inline-flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#00A884] cs-typing-dot"></span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#00A884] cs-typing-dot"></span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#00A884] cs-typing-dot"></span>
+                </span>
+                <span id="groupTypingText"></span>
+              </div>
+            </div>
+            ${composer}
           </div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-xs text-slate-500">${(activeRoom.members || []).length} Anggota Bergabung</span>
-            ${canDeleteStudyRoom(activeRoom) ? `
-              <button type="button" onclick="deleteStudyRoom('${escapeHtml(activeRoom.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 font-display font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer">
-                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                <span>Hapus Grup</span>
-              </button>` : ''}
-          </div>
-        </div>
 
-        <div class="grid lg:grid-cols-12 gap-5">
-          <div class="lg:col-span-5 space-y-3">
-            <h4 class="font-display font-extrabold text-xs uppercase tracking-wider text-slate-500">Target Belajar Grup</h4>
-            ${(activeRoom.targets || []).length === 0
-              ? `<p class="text-xs text-slate-400">Belum ada target tertulis di grup ini.</p>`
-              : (activeRoom.targets || []).map((t) => `
-                <div class="p-3 rounded-2xl bg-brand-bg border border-brand-border space-y-1.5 text-xs">
+          <aside class="lg:col-span-4 order-2 space-y-4">
+            <div class="p-4 rounded-2xl bg-brand-bg border border-brand-border space-y-2">
+              <span class="text-[10px] font-display font-extrabold uppercase text-brand-green">${escapeHtml(activeRoom.classLevel)} • Info Grup</span>
+              <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(activeRoom.goal || '')}</p>
+              <p class="text-[10px] text-slate-400">${escapeHtml(activeRoom.schedule || '')} • Dibuat oleh ${escapeHtml(activeRoom.creatorName || 'Anggota')}</p>
+              ${isMember ? `<button type="button" onclick="leaveStudyRoom('${rid}')" class="px-3 py-1.5 rounded-xl bg-white border border-brand-border text-slate-600 font-display font-bold text-[11px] cursor-pointer">Keluar Grup</button>` : ''}
+            </div>
+
+            <div class="p-4 rounded-2xl bg-brand-bg border border-brand-border">
+              <div class="flex items-center justify-between mb-1.5">
+                <h4 class="font-display font-extrabold text-xs uppercase tracking-wider text-slate-500">Anggota</h4>
+                <span id="groupMemberCount" class="text-[10px] font-display font-bold text-brand-green"></span>
+              </div>
+              <div id="groupMemberList" data-room-id="${rid}" class="max-h-64 overflow-y-auto divide-y divide-brand-border/60"></div>
+            </div>
+
+            ${(activeRoom.targets || []).length === 0 ? '' : `
+            <div class="p-4 rounded-2xl bg-brand-bg border border-brand-border space-y-2">
+              <h4 class="font-display font-extrabold text-xs uppercase tracking-wider text-slate-500">Target Belajar Grup</h4>
+              ${(activeRoom.targets || []).map((t) => `
+                <div class="p-2.5 rounded-xl bg-white border border-brand-border space-y-1 text-xs">
                   <div class="flex items-center justify-between">
                     <span class="font-display font-bold text-brand-green">${escapeHtml(t.subject)}</span>
                     <span class="font-display font-extrabold text-brand-ink">${Number(t.progress || 0)}%</span>
                   </div>
                   <p class="font-semibold text-brand-ink">${escapeHtml(t.title)}</p>
                   <p class="text-[10px] text-slate-400">Oleh ${escapeHtml(t.ownerName)} • ${escapeHtml(t.deadline || '')}</p>
-                </div>
-              `).join('')}
-          </div>
-
-          <div class="lg:col-span-7 flex flex-col bg-brand-bg border border-brand-border rounded-2xl p-4 space-y-3 min-w-0">
-            <h4 class="font-display font-extrabold text-xs uppercase tracking-wider text-brand-green">Chat Grup Kelas</h4>
-            <div id="groupChatFeed" data-room-id="${escapeHtml(activeRoom.id)}" class="space-y-2 h-72 overflow-y-auto overscroll-contain pr-1" style="overflow-anchor:none"></div>
-            <div id="groupTypingIndicator" data-room-id="${escapeHtml(activeRoom.id)}" class="hidden items-center gap-2 text-[11px] text-slate-500 -mt-1">
-              <span class="inline-flex items-center gap-1">
-                <span class="w-1.5 h-1.5 rounded-full bg-brand-green cs-typing-dot"></span>
-                <span class="w-1.5 h-1.5 rounded-full bg-brand-green cs-typing-dot"></span>
-                <span class="w-1.5 h-1.5 rounded-full bg-brand-green cs-typing-dot"></span>
-              </span>
-              <span id="groupTypingText"></span>
-            </div>
-            <form onsubmit="handleSendGroupChatMessage(event, '${escapeHtml(activeRoom.id)}')" class="flex items-center gap-2 pt-1">
-              <input type="text" id="groupChatMessageInput" required autocomplete="off" placeholder="Kirim pesan diskusi ke grup..." oninput="SNChat.onTyping(SNChat.roomCtx('${escapeHtml(activeRoom.id)}'), this.value)" onblur="SNChat.stopTyping(SNChat.roomCtx('${escapeHtml(activeRoom.id)}'))" class="flex-1 min-w-0 bg-white border border-brand-border rounded-xl px-3.5 py-2 text-base sm:text-xs">
-              <button type="submit" onmousedown="event.preventDefault()" class="px-4 py-2 rounded-xl bg-brand-green text-white font-display font-bold text-xs cursor-pointer shrink-0">Kirim</button>
-            </form>
-          </div>
+                </div>`).join('')}
+            </div>`}
+          </aside>
         </div>
       `;
       const newInput = document.getElementById('groupChatMessageInput');
       if (newInput && keepDraft) newInput.value = keepDraft;
       if (newInput && hadFocus) newInput.focus({ preventScroll: true });
       window.renderGroupChatFeed(true);
+      window.renderGroupHeaderStatus();
+      window.renderGroupMemberList();
       if (window.lucide) lucide.createIcons();
     }
 
@@ -7713,16 +7894,34 @@
       const ctx = SNChat.roomCtx(room.id);
       const others = SNChat.roomParticipants(room).filter((e) => e !== me);
       const msgs = room.messages || [];
+      let lastDay = '';
+      let prevSender = '';
       const html = msgs.length === 0
-        ? `<p class="text-xs text-slate-400 text-center py-6">Belum ada pesan. Mulai diskusi pertama!</p>`
+        ? `<p class="text-xs text-center py-6"><span class="wa-pill rounded-lg px-3 py-1.5">Belum ada pesan. Mulai diskusi pertama!</span></p>`
         : msgs.map((m) => {
-          const mine = String(m.senderEmail || '').toLowerCase() === me;
-          return `
-            <div class="flex ${mine ? 'justify-end' : 'justify-start'}">
-              <div class="max-w-[85%] px-3 py-2 rounded-2xl text-xs leading-relaxed ${mine ? 'sn-bubble-mine bg-brand-green text-white rounded-br-md' : 'bg-white border border-brand-border text-brand-ink rounded-bl-md'}">
-                ${mine ? '' : `<p class="font-display font-extrabold text-[10px] text-brand-green mb-0.5">${escapeHtml(m.senderName)}</p>`}
+          let out = '';
+          const ms = Number(m.createdAtMs || 0);
+          const dayKey = ms ? new Date(ms).toDateString() : '';
+          if (dayKey && dayKey !== lastDay) {
+            lastDay = dayKey;
+            prevSender = '';
+            out += `<div class="flex justify-center py-1.5"><span class="wa-pill rounded-lg px-3 py-1 text-[11px] font-semibold">${escapeHtml(formatChatDayLabel(ms))}</span></div>`;
+          }
+          if (m.system) {
+            prevSender = '';
+            return out + `<div class="flex justify-center py-0.5"><span class="wa-pill wa-pill-sys rounded-lg px-3 py-1 text-[11px]">${escapeHtml(m.text)}</span></div>`;
+          }
+          const email = String(m.senderEmail || '').toLowerCase();
+          const mine = email === me;
+          const first = prevSender !== email;
+          prevSender = email;
+          const bubbleShape = mine ? (first ? 'rounded-lg rounded-tr-none' : 'rounded-lg') : (first ? 'rounded-lg rounded-tl-none' : 'rounded-lg');
+          return out + `
+            <div class="flex ${mine ? 'justify-end' : 'justify-start'} ${first ? 'pt-1' : ''}">
+              <div class="max-w-[82%] px-2.5 pt-1.5 pb-1 text-[13px] leading-snug shadow-[0_1px_0.5px_rgba(11,20,26,.13)] ${bubbleShape} ${mine ? 'sn-bubble-mine wa-bubble-out' : 'wa-bubble-in'}">
+                ${mine || !first ? '' : `<p class="font-display font-extrabold text-[11px] mb-0.5" style="color:${senderColor(email)}">${escapeHtml(m.senderName)}</p>`}
                 <p class="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">${escapeHtml(m.text)}</p>
-                <span class="flex items-center justify-end gap-0.5 text-[9px] ${mine ? 'text-white/80' : 'text-slate-400'} mt-0.5">
+                <span class="flex items-center justify-end gap-0.5 text-[10px] text-[#667781] -mt-0.5">
                   ${escapeHtml(m.time || '')}${mine ? SNChat.ticksHtml(SNChat.statusOf(ctx, m, others)) : ''}
                 </span>
               </div>
@@ -7731,6 +7930,8 @@
       SNChat.updateFeed(feed, html, forceBottom);
       SNChat.renderTypingIndicators();
       SNChat.markReadVisible();
+      if (window.renderGroupHeaderStatus) window.renderGroupHeaderStatus();
+      if (window.renderGroupMemberList) window.renderGroupMemberList();
     };
 
     // =========================================================================
