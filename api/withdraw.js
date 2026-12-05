@@ -29,14 +29,16 @@ module.exports = async (req, res) => {
         t.get(S.col('sn_withdrawals').where('sellerEmail', '==', user.email))
       ]);
       const totalNet = oSnap.docs.reduce((a, d) => a + Number(d.data().sellerNetAmount || 0), 0);
-      const withdrawn = wSnap.docs.reduce((a, d) => a + Number(d.data().amount || 0), 0);
+      // Pengajuan yang DITOLAK admin tidak dihitung, jadi saldonya otomatis kembali ke seller.
+      const withdrawn = wSnap.docs.reduce((a, d) => a + (d.data().status === 'rejected' ? 0 : Number(d.data().amount || 0)), 0);
       const available = Math.max(0, totalNet - withdrawn);
       if (amount > available) return { ok: false, available };
       const now = Date.now();
       t.set(S.col('sn_withdrawals').doc(wdId), {
         id: wdId, sellerEmail: user.email, sellerName: String(u.name || user.email), method, account, amount,
         createdAt: new Date(now).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Jakarta' }),
-        createdAtMs: now
+        createdAtMs: now,
+        status: 'pending'
       });
       return { ok: true, available: available - amount };
     });
