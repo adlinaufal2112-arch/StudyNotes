@@ -2959,6 +2959,7 @@
       signInAnonymously,
       signOut as fbSignOut,
       sendPasswordResetEmail,
+      onIdTokenChanged,
       deleteUser
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
@@ -3049,8 +3050,18 @@
           deleteCurrent: async () => {
             if (auth.currentUser && !auth.currentUser.isAnonymous) await deleteUser(auth.currentUser);
           },
-          currentEmail: () => (auth.currentUser && !auth.currentUser.isAnonymous ? String(auth.currentUser.email || '').toLowerCase() : '')
+          currentEmail: () => (auth.currentUser && !auth.currentUser.isAnonymous ? String(auth.currentUser.email || '').toLowerCase() : ''),
+          // Token ID Firebase untuk memanggil API server (pembayaran, PDF, pencairan).
+          getIdToken: async (force) => (auth.currentUser ? auth.currentUser.getIdToken(Boolean(force)) : '')
         };
+        // Catat apakah akun ini admin (klaim dari server) agar penulisan data sensitif dibatasi di sisi klien.
+        window.__SN_IS_ADMIN__ = false;
+        onIdTokenChanged(auth, async (u) => {
+          try {
+            const res = u ? await u.getIdTokenResult() : null;
+            window.__SN_IS_ADMIN__ = Boolean(res && res.claims && res.claims.admin === true);
+          } catch (e) { window.__SN_IS_ADMIN__ = false; }
+        });
         if (typeof window.__SN_reconcileSession === 'function') window.__SN_reconcileSession();
 
         if (saveToLocal) {
@@ -3073,6 +3084,11 @@
             if (colName === 'sn_users' && payload && Object.prototype.hasOwnProperty.call(payload, 'password')) {
               const { password: _pw, ...noPw } = payload;
               payload = noPw;
+            }
+            // Kolom milik server (akses PDF, status referral, peran) tidak boleh ditulis dari browser non-admin.
+            if (colName === 'sn_users' && payload && window.__SN_IS_ADMIN__ !== true) {
+              const { purchasedIds: _p1, referralDiscountUsed: _p2, referralDiscountActive: _p3, role: _p4, ...safe } = payload;
+              payload = safe;
             }
             try {
               await setDoc(doc(db, 'artifacts', appId, 'public', 'data', colName, String(docId)), payload, { merge: true });
@@ -5614,10 +5630,10 @@
       // 1) Produk dengan file PDF asli (unggahan seller): ambil halaman 1 saja
       let page = null;
       try {
-        const srcBytes = await getProductPdfBytes(item);
-        if (srcBytes) {
-          const src = await PDFDocument.load(srcBytes, { ignoreEncryption: true });
-          totalPages = src.getPageCount();
+        const prev = await getProductPreviewSource(item);
+        if (prev) {
+          const src = await PDFDocument.load(prev.bytes, { ignoreEncryption: true });
+          totalPages = prev.totalPages || src.getPageCount();
           const [copied] = await out.copyPages(src, [0]);
           page = out.addPage(copied);
         }
@@ -6221,18 +6237,8 @@
     }
 
     function confirmQrisPaid() {
-      if (!requireLegalConsent()) return;
-      const session = (window.QRIS_SESSIONS || []).find((s) => s.qrisSessionId === state.activeQrisSessionId);
-      if (session && session.status === 'PENDING') {
-        session.status = 'PAID';
-        session.detectedSource = 'Konfirmasi Pembayaran QRIS';
-        session.paidAt = formatTimestampIndo(Date.now());
-        if (window.__SN_CLOUD__ && window.__SN_CLOUD__.ready) {
-          window.__SN_CLOUD__.pushDoc('sn_qris_sessions', session.qrisSessionId, session);
-        }
-      }
-      stopQrisAutoDetectionListener();
-      processCheckout(`QRIS (${state.activeQrisSessionId || 'Sudah Bayar'})`);
+      // Konfirmasi manual dinonaktifkan: akses hanya dibuka server setelah pembayaran terverifikasi Midtrans.
+      showToast('Konfirmasi manual dinonaktifkan. Gunakan tombol Bayar Sekarang (Midtrans).');
     }
 
     // =====================================================================
@@ -6309,16 +6315,35 @@
       };
     }
 
+    // Setelah Snap selesai, tanya server (yang bertanya ke Midtrans) sampai pesanan tercatat lunas.
+    async function waitForPaymentConfirmation(orderId) {
+      const A = window.__SN_AUTH__;
+      for (let i = 0; i < 20; i++) {
+        try {
+          const token = await A.getIdToken();
+          const resp = await fetch('/api/order-status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+            body: JSON.stringify({ orderId })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (resp.ok && (data.status === 'paid' || data.status === 'failed')) return data;
+        } catch (e) {}
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      return { status: 'pending' };
+    }
+
     async function payWithMidtrans() {
       if (midtransBusy) return;
       if (!requireLegalConsent()) return;
-      const payload = buildMidtransPayload();
-      if (!payload) {
-        showToast('Keranjang masih kosong.');
+      const A = window.__SN_AUTH__;
+      if (!A || !A.currentEmail()) {
+        showToast('Silakan masuk dulu untuk membayar.');
         return;
       }
-      if (payload.transaction_details.gross_amount <= 0) {
-        showToast('Total pembayaran tidak valid.');
+      if (!Array.isArray(state.cart) || state.cart.length === 0) {
+        showToast('Keranjang masih kosong.');
         return;
       }
 
@@ -6333,12 +6358,14 @@
 
       setBusy(true, 'Menyiapkan pembayaran...');
       try {
+        const idToken = await A.getIdToken();
         const [snap, resp] = await Promise.all([
           loadMidtransSnap(),
           fetch(MIDTRANS_CONFIG.tokenEndpoint, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + idToken },
+            // Hanya ID produk & kode promo yang dikirim. Harga dihitung ulang oleh server.
+            body: JSON.stringify({ cart: state.cart, promoCode: state.promoCode })
           })
         ]);
         const data = await resp.json().catch(() => ({}));
@@ -6347,13 +6374,21 @@
         }
 
         setBusy(false);
+        const orderId = data.orderId;
         snap.pay(data.token, {
-          onSuccess: function (result) {
-            const type = result && result.payment_type ? result.payment_type : 'Midtrans';
-            processCheckout('Midtrans (' + type + ' • ' + payload.transaction_details.order_id + ')');
+          onSuccess: async function () {
+            showToast('Memverifikasi pembayaran...');
+            const result = await waitForPaymentConfirmation(orderId);
+            if (result.status === 'paid') {
+              processCheckout(result.productIds, result.paymentLabel);
+            } else if (result.status === 'failed') {
+              showToast('Pembayaran gagal atau kedaluwarsa. Silakan coba lagi.');
+            } else {
+              showToast('Pembayaran belum terkonfirmasi. Jika sudah membayar, akses terbuka otomatis dalam beberapa menit.');
+            }
           },
           onPending: function () {
-            showToast('Pembayaran menunggu diselesaikan. Setelah lunas, hubungi CS agar modul dibuka.');
+            showToast('Menunggu pembayaran diselesaikan. Akses terbuka otomatis setelah lunas.');
           },
           onError: function () {
             showToast('Pembayaran gagal. Silakan coba lagi.');
@@ -6368,52 +6403,25 @@
       }
     }
 
-    function processCheckout(customMethodLabel) {
-      const items = state.cart
+    // Hanya memperbarui tampilan setelah SERVER mencatat pesanan lunas. Order, akses PDF, dan saldo seller
+    // dibuat oleh server (api/midtrans-notification.js / api/order-status.js), bukan oleh browser.
+    function processCheckout(productIds, customMethodLabel) {
+      const items = (Array.isArray(productIds) ? productIds : [])
         .map((id) => (window.PRODUCTS || []).find((p) => String(p.id) === String(id)))
         .filter(Boolean);
       if (items.length === 0) return;
 
       stopQrisAutoDetectionListener();
       const activeUser = getActiveUserRecord();
-      const buyerName = activeUser?.name || 'Pelajar StudyNotes';
-      const buyerEmail = activeUser?.email || 'pelajar@studynotes.id';
-      const nowMs = Date.now();
-      const orderBatchId = 'SN-' + String(nowMs).slice(-5);
-      const methodLabel = customMethodLabel || state.paymentMethod || 'QRIS';
+      const methodLabel = customMethodLabel || 'Midtrans';
+      const orderBatchId = (String(methodLabel).match(/SN-\d+-[A-Z0-9]+/) || ['SN-' + String(Date.now()).slice(-5)])[0];
 
-      items.forEach((item, idx) => {
-        item.sold = Number(item.sold || 0) + 1;
-        const price = Number(item.price || 0);
-        const sellerNetAmount = Math.round(price * 0.6);
-        const adminFeeAmount = price - sellerNetAmount;
-        const orderObj = {
-          id: `${orderBatchId}-${idx + 1}`,
-          productId: item.id,
-          productTitle: item.title,
-          sellerEmail: item.authorEmail || 'bunga.tutor@gmail.com',
-          buyerEmail,
-          buyerName,
-          price,
-          sellerNetAmount,
-          adminFeeAmount,
-          platformFee: idx === 0 ? 1000 : 0,
-          paymentMethod: methodLabel,
-          createdAt: formatTimestampIndo(nowMs),
-          createdAtMs: nowMs
-        };
-        window.ORDERS.unshift(orderObj);
-        if (window.__SN_CLOUD__ && window.__SN_CLOUD__.ready) {
-          window.__SN_CLOUD__.pushDoc('sn_orders', orderObj.id, orderObj);
-          window.__SN_CLOUD__.pushDoc('sn_products', item.id, item);
-        }
-
-        if (activeUser) {
-          if (!Array.isArray(activeUser.purchasedIds)) activeUser.purchasedIds = [];
-          if (!activeUser.purchasedIds.includes(item.id)) {
-            activeUser.purchasedIds.push(item.id);
-          }
-          if (!activeUser.studyProgress) activeUser.studyProgress = {};
+      // Sinkron tampilan lokal (data resmi dikirim server lewat listener Firestore).
+      if (activeUser) {
+        if (!Array.isArray(activeUser.purchasedIds)) activeUser.purchasedIds = [];
+        if (!activeUser.studyProgress) activeUser.studyProgress = {};
+        items.forEach((item) => {
+          if (!activeUser.purchasedIds.includes(item.id)) activeUser.purchasedIds.push(item.id);
           if (!activeUser.studyProgress[item.id]) {
             activeUser.studyProgress[item.id] = {
               progress: 0,
@@ -6423,12 +6431,7 @@
               updatedAt: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
             };
           }
-        }
-      });
-
-      if (activeUser && activeUser.referralDiscountActive && !activeUser.referralDiscountUsed) {
-        activeUser.referralDiscountUsed = true;
-        activeUser.referralDiscountActive = false;
+        });
       }
 
       state.cart = [];
@@ -8612,13 +8615,61 @@
       return bytes;
     }
     // Ambil isi PDF asli milik produk: IndexedDB -> Firestore (potongan) -> data lama (pdfBase64)
+    async function callPdfApi(payload) {
+      const A = window.__SN_AUTH__;
+      const token = A ? await A.getIdToken() : '';
+      const resp = await fetch('/api/pdf', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.error || 'HTTP ' + resp.status);
+      return data;
+    }
+
+    // File lengkap hanya diberikan server kepada pembeli / pemilik / admin.
+    async function fetchPdfBase64FromServer(item) {
+      const meta = await callPdfApi({ action: 'meta', productId: item.id });
+      const total = Number(meta.total || 0);
+      if (!total) return null;
+      const parts = new Array(total);
+      let next = 0;
+      const worker = async () => {
+        while (next < total) {
+          const i = next++;
+          const c = await callPdfApi({ action: 'chunk', productId: item.id, index: i });
+          parts[i] = c.data || '';
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+      return parts.join('');
+    }
+
+    // Preview 1 halaman: dibuat server (tamu boleh). Memakai salinan lokal bila ada (perangkat seller).
+    async function getProductPreviewSource(item) {
+      const meta = item && item.pdfFile;
+      if (meta && meta.fileId) {
+        const local = await loadPdfLocal(meta.fileId);
+        if (local) return { bytes: base64ToBytes(local), totalPages: 0 };
+      }
+      if (!(meta && meta.fileId) && !(item && item.pdfBase64)) return null;
+      try {
+        const d = await callPdfApi({ action: 'preview', productId: item.id });
+        return { bytes: base64ToBytes(d.data), totalPages: Number(d.pageCount || 0) };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    // Ambil isi PDF lengkap: IndexedDB (cache) -> server (hanya jika berhak) -> data lama (pdfBase64)
     async function getProductPdfBytes(item) {
       if (!item) return null;
       const meta = item.pdfFile;
       if (meta && meta.fileId) {
         let b64 = await loadPdfLocal(meta.fileId);
-        if (!b64 && meta.chunks && window.__SN_CLOUD__ && window.__SN_CLOUD__.ready && window.__SN_CLOUD__.fetchPdfChunks) {
-          b64 = await window.__SN_CLOUD__.fetchPdfChunks(meta.fileId, meta.chunks);
+        if (!b64 && meta.chunks) {
+          try { b64 = await fetchPdfBase64FromServer(item); } catch (e) { b64 = null; }
           if (b64) savePdfLocal(meta.fileId, b64);
         }
         if (b64) return base64ToBytes(b64);
@@ -8784,8 +8835,9 @@
       if (sec) sec.scrollIntoView({ behavior: 'smooth' });
     }
 
-    function handleSellerWithdraw(event) {
+    async function handleSellerWithdraw(event) {
       event.preventDefault();
+      const form = event.target;
       const activeUser = getActiveUserRecord();
       if (!activeUser) return;
       const method = document.getElementById('sellerWithdrawMethod')?.value || 'BCA';
@@ -8797,25 +8849,33 @@
         showToast('Nominal pencairan melebihi saldo dompet tersedia.');
         return;
       }
-
-      const wd = {
-        id: 'WD-' + Date.now(),
-        sellerEmail: activeUser.email,
-        sellerName: activeUser.name,
-        method,
-        account,
-        amount,
-        createdAt: formatTimestampIndo(Date.now()),
-        createdAtMs: Date.now()
-      };
-      window.WITHDRAWALS.unshift(wd);
-      event.target.reset();
-      persistStore();
-      if (window.__SN_CLOUD__ && window.__SN_CLOUD__.ready) {
-        window.__SN_CLOUD__.pushDoc('sn_withdrawals', wd.id, wd);
+      const A = window.__SN_AUTH__;
+      if (!A || !A.currentEmail()) {
+        showToast('Sesi berakhir. Silakan masuk lagi.');
+        return;
       }
-      renderSellerDashboardData();
-      showToast(`Pengajuan pencairan ${formatRupiah(amount)} berhasil dicatat!`);
+      const submitBtn = form && form.querySelector ? form.querySelector('button[type="submit"]') : null;
+      setBtnLoading(submitBtn, true, 'Memproses...');
+      try {
+        const token = await A.getIdToken();
+        const resp = await fetch('/api/withdraw', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ method, account, amount })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          showToast(data.error || 'Pengajuan pencairan gagal. Coba lagi.');
+          return;
+        }
+        form.reset();
+        showToast(`Pengajuan pencairan ${formatRupiah(amount)} berhasil dicatat!`);
+        setTimeout(renderSellerDashboardData, 1200);
+      } catch (e) {
+        showToast('Koneksi bermasalah. Coba lagi.');
+      } finally {
+        setBtnLoading(submitBtn, false);
+      }
     }
 
     function getSellerWalletStats(sellerEmail) {
