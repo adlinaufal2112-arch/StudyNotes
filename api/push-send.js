@@ -8,9 +8,13 @@ module.exports = async (req, res) => {
   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return res.status(405).json({ error: 'Method not allowed' }); }
   const user = await S.authUser(req);
   if (!user || user.anonymous || !user.email) return res.status(401).json({ error: 'Silakan masuk dulu.' });
-  if (S.limited('psend:' + user.email, 40)) return res.status(429).json({ error: 'Terlalu banyak pesan.' });
   try {
     const body = S.readBody(req);
+    // Kejadian non-chat (pesanan, pencairan, ulasan, dll) ditangani di _lib/events.js (batas 12 fungsi di Vercel Hobby).
+    if (['order', 'withdraw', 'withdraw_result', 'review', 'product', 'request'].includes(String(body.kind || ''))) {
+      return await require('./_lib/events')(req, res, user, body);
+    }
+    if (S.limited('psend:' + user.email, 40)) return res.status(429).json({ error: 'Terlalu banyak pesan.' });
     const kind = String(body.kind || '');
     const id = String(body.id || '').slice(0, 200);
     const text = String(body.text || '').replace(/\s+/g, ' ').trim().slice(0, 110);
