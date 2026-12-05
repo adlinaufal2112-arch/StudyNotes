@@ -8695,7 +8695,7 @@
       // Kejadian non-chat (pesanan, pencairan, ulasan, dll). Server memeriksa sendiri datanya.
       function notifyEvent(kind, extra) {
         try {
-          post('/api/push-event', Object.assign({ kind }, extra || {})).catch(() => {});
+          post('/api/push-send', Object.assign({ kind }, extra || {})).catch(() => {});
         } catch (e) {}
       }
 
