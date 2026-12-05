@@ -5906,7 +5906,8 @@
       if (input) input.value = '';
       window.recalculateAllProductRatings(true);
       if (window.__SN_CLOUD__ && window.__SN_CLOUD__.ready) {
-        window.__SN_CLOUD__.pushDoc('sn_reviews', rev.id, rev);
+        const revP = window.__SN_CLOUD__.pushDoc('sn_reviews', rev.id, rev);
+        if (window.SNNotify && revP && revP.then) revP.then((ok) => { if (ok) window.SNNotify.notifyEvent('review', { id: rev.id }); });
       }
       window.refreshActivePreviewReviews();
       renderProducts();
@@ -6407,6 +6408,7 @@
             showToast('Memverifikasi pembayaran...');
             const result = await waitForPaymentConfirmation(orderId);
             if (result.status === 'paid') {
+              if (window.SNNotify) window.SNNotify.notifyEvent('order', { orderId });
               processCheckout(result.productIds, result.paymentLabel);
             } else if (result.status === 'failed') {
               showToast('Pembayaran gagal atau kedaluwarsa. Silakan coba lagi.');
@@ -7431,7 +7433,8 @@
       event.target.reset();
       persistStore();
       if (window.__SN_CLOUD__ && window.__SN_CLOUD__.ready) {
-        window.__SN_CLOUD__.pushDoc('sn_note_requests', reqObj.id, reqObj);
+        const reqP = window.__SN_CLOUD__.pushDoc('sn_note_requests', reqObj.id, reqObj);
+        if (window.SNNotify && reqP && reqP.then) reqP.then((ok) => { if (ok) window.SNNotify.notifyEvent('request', { id: reqObj.id }); });
       }
       renderNoteRequests();
       window.updateShortcutCounters();
@@ -8460,6 +8463,13 @@
           } else if (kind === 'room') {
             navigateToPage('grup');
             selectActiveStudyRoom(id);
+          } else if (kind === 'evt') {
+            if (id === 'orders' || id === 'payout') openSellerDashboard();
+            else if (id.indexOf('review:') === 0) openPreviewModal(id.slice(7));
+            else if (id.indexOf('admin-') === 0 && window.__SN_IS_ADMIN__ === true) {
+              openAdminDashboard();
+              switchAdminTab({ 'admin-wd': 'withdrawals', 'admin-orders': 'orders', 'admin-requests': 'requests', 'admin-products': 'products' }[id] || 'products');
+            }
           }
         } catch (e) {}
       }
@@ -8469,6 +8479,11 @@
         const id = parts.join(':');
         if (kind === 'chat') return (window.CHATS || []).some((t) => t.threadId === id);
         if (kind === 'room') return (window.STUDY_ROOMS || []).some((r) => String(r.id) === id);
+        if (kind === 'evt') {
+          if (id.indexOf('admin-') === 0) return window.__SN_IS_ADMIN__ === true;
+          if (id.indexOf('review:') === 0) return (window.PRODUCTS || []).some((p) => String(p.id) === id.slice(7));
+          return true;
+        }
         return false;
       }
       function tryPendingOpen() {
@@ -8677,6 +8692,12 @@
           post('/api/push-send', { kind, id, text: String(text || '') }).catch(() => {});
         } catch (e) {}
       }
+      // Kejadian non-chat (pesanan, pencairan, ulasan, dll). Server memeriksa sendiri datanya.
+      function notifyEvent(kind, extra) {
+        try {
+          post('/api/push-event', Object.assign({ kind }, extra || {})).catch(() => {});
+        } catch (e) {}
+      }
 
       // Ajakan sekali pakai di Chat tab bila notifikasi belum diaktifkan
       function maybePrompt() {
@@ -8691,18 +8712,19 @@
       // ---------- Inisialisasi ----------
       try {
         const p = new URLSearchParams(location.search).get('open');
-        if (p && /^(chat|room):/.test(p)) pendingOpen = p;
+        if (p && /^(chat|room|evt):/.test(p)) pendingOpen = p;
       } catch (e) {}
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('message', (e) => {
           if (e.data && e.data.type === 'sn-open' && e.data.ctx) openCtx(e.data.ctx);
+          if (e.data && e.data.type === 'sn-push') { playSound(); showPopup({ title: e.data.title, body: e.data.body, ctx: e.data.ctx }); }
         });
         window.addEventListener('load', () => { ensureSW(); });
       }
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { renderTabBadge(); try { SNChat.markReadVisible(); } catch (e) {} } });
       setInterval(() => { renderTabBadge(); tryPendingOpen(); }, 4000);
 
-      return { scan, renderTabBadge, renderButtons, unreadInfo, toggleSound, enable, syncSubscription, beforeLogout, notifyPeers, maybePrompt, openCtx, playSound };
+      return { scan, renderTabBadge, renderButtons, unreadInfo, toggleSound, enable, syncSubscription, beforeLogout, notifyPeers, notifyEvent, maybePrompt, openCtx, playSound };
     })();
 
     // Tab Chat (bar atas & navigasi bawah mobile)
@@ -9253,7 +9275,8 @@
       updateSellerPublishPriceNotice();
       persistStore();
       if (window.__SN_CLOUD__ && window.__SN_CLOUD__.ready) {
-        window.__SN_CLOUD__.pushDoc('sn_products', newProduct.id, newProduct);
+        const prodP = window.__SN_CLOUD__.pushDoc('sn_products', newProduct.id, newProduct);
+        if (window.SNNotify && prodP && prodP.then) prodP.then((ok) => { if (ok) window.SNNotify.notifyEvent('product', { id: String(newProduct.id) }); });
       }
       renderProducts();
       renderSellerDashboardData();
@@ -9306,6 +9329,7 @@
         }
         form.reset();
         showToast(`Pengajuan pencairan ${formatRupiah(amount)} berhasil dicatat!`);
+        if (window.SNNotify) window.SNNotify.notifyEvent('withdraw', { id: data && data.id ? String(data.id) : '' });
         setTimeout(renderSellerDashboardData, 1200);
       } catch (e) {
         showToast('Koneksi bermasalah. Coba lagi.');
@@ -9411,6 +9435,7 @@
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) { showToast(data.error || 'Gagal memproses pengajuan.'); return; }
         showToast(action === 'paid' ? 'Ditandai sudah ditransfer.' : 'Pengajuan ditolak, saldo seller dikembalikan.');
+        if (window.SNNotify) window.SNNotify.notifyEvent('withdraw_result', { id: String(id) });
       } catch (e) {
         showToast('Koneksi bermasalah. Coba lagi.');
       }
