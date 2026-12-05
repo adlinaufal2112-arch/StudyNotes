@@ -9,7 +9,7 @@
   <!-- Fonts: Plus Jakarta Sans & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Instrument+Serif:ital@0;1&amp;display=swap" rel="stylesheet">
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -692,8 +692,304 @@
       border-color: #1E293B;
     }
   </style>
+  <!-- ===================================================================== -->
+  <!-- WELCOME PAGE STYLES                                                   -->
+  <!-- ===================================================================== -->
+  <style>
+    #welcomeScreen {
+      --wl-bg: #FAF8F2;
+      --wl-ink: #0F172A;
+      --wl-muted: #5B6474;
+      --wl-line: rgba(15, 23, 42, 0.09);
+      --wl-green: #15803D;
+      --wl-green-deep: #0F5C2C;
+      --wl-yellow: #FACC15;
+      --wl-card: #FFFFFF;
+      position: fixed; inset: 0; z-index: 45;
+      background: var(--wl-bg);
+      color: var(--wl-ink);
+      overflow-y: auto; overflow-x: hidden;
+      font-family: 'Inter', sans-serif;
+      opacity: 1; transition: opacity .55s ease, transform .55s ease, visibility 0s linear 0s;
+    }
+    html.dark #welcomeScreen {
+      --wl-bg: #0B1120;
+      --wl-ink: #F1F5F9;
+      --wl-muted: #94A3B8;
+      --wl-line: rgba(241, 245, 249, 0.10);
+      --wl-card: #111A2E;
+    }
+    #welcomeScreen.wl-hidden {
+      opacity: 0; transform: scale(1.015); visibility: hidden; pointer-events: none;
+      transition: opacity .55s ease, transform .55s ease, visibility 0s linear .55s;
+    }
+    body.sn-welcome-open { overflow: hidden; }
+    body.sn-welcome-open #floatingActionDock,
+    body.sn-welcome-open #mobileBottomNavBar,
+    body.sn-welcome-open #liveCsWidget { display: none !important; }
+
+    /* Latar: grid halus + cahaya lembut */
+    #welcomeScreen .wl-bg-grid {
+      position: absolute; inset: 0; pointer-events: none;
+      background-image:
+        linear-gradient(var(--wl-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--wl-line) 1px, transparent 1px);
+      background-size: 56px 56px;
+      -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 40%, #000 30%, transparent 75%);
+              mask-image: radial-gradient(ellipse 80% 70% at 50% 40%, #000 30%, transparent 75%);
+      opacity: .7;
+    }
+    #welcomeScreen .wl-glow { position: absolute; border-radius: 9999px; filter: blur(80px); pointer-events: none; }
+    #welcomeScreen .wl-glow-a { width: 520px; height: 520px; background: rgba(21,128,61,.18); top: -160px; right: -120px; }
+    #welcomeScreen .wl-glow-b { width: 420px; height: 420px; background: rgba(250,204,21,.22); bottom: -160px; left: -120px; }
+    html.dark #welcomeScreen .wl-glow-a { background: rgba(21,128,61,.28); }
+    html.dark #welcomeScreen .wl-glow-b { background: rgba(250,204,21,.10); }
+
+    #welcomeScreen .wl-shell {
+      position: relative; min-height: 100%;
+      max-width: 1180px; margin: 0 auto; padding: 28px 24px 32px;
+      display: flex; flex-direction: column;
+    }
+    #welcomeScreen .wl-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    #welcomeScreen .wl-brand { display: flex; align-items: center; gap: 10px; font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 17px; letter-spacing: -.01em; }
+    #welcomeScreen .wl-brand-mark {
+      width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center;
+      background: var(--wl-green); color: #fff; box-shadow: 0 6px 18px -6px rgba(21,128,61,.6);
+    }
+    #welcomeScreen .wl-top-link {
+      font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 700; font-size: 13px; color: var(--wl-muted);
+      background: none; border: 0; cursor: pointer; padding: 8px 4px;
+    }
+    #welcomeScreen .wl-top-link:hover { color: var(--wl-ink); }
+
+    #welcomeScreen .wl-main {
+      flex: 1; display: grid; grid-template-columns: 1.05fr .95fr; gap: 56px; align-items: center;
+      padding: 48px 0 40px;
+    }
+    #welcomeScreen .wl-eyebrow {
+      display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-radius: 9999px;
+      border: 1px solid var(--wl-line); background: var(--wl-card);
+      font-size: 12px; font-weight: 600; color: var(--wl-muted);
+    }
+    #welcomeScreen .wl-eyebrow-dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--wl-green); box-shadow: 0 0 0 4px rgba(21,128,61,.15); }
+    #welcomeScreen .wl-title {
+      font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800;
+      font-size: clamp(38px, 5.4vw, 66px); line-height: 1.04; letter-spacing: -.035em;
+      margin: 22px 0 0;
+    }
+    #welcomeScreen .wl-title em {
+      font-family: 'Instrument Serif', Georgia, serif; font-style: italic; font-weight: 400;
+      letter-spacing: -.01em; color: var(--wl-green);
+      position: relative; white-space: nowrap;
+    }
+    html.dark #welcomeScreen .wl-title em { color: #4ADE80; }
+    #welcomeScreen .wl-title em::after {
+      content: ''; position: absolute; left: 2%; right: 2%; bottom: .06em; height: .16em;
+      background: var(--wl-yellow); opacity: .55; border-radius: 4px; z-index: -1;
+    }
+    #welcomeScreen .wl-lead { margin-top: 20px; max-width: 30rem; font-size: 16px; line-height: 1.65; color: var(--wl-muted); }
+
+    #welcomeScreen .wl-actions { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; }
+    #welcomeScreen .wl-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      height: 52px; padding: 0 26px; border-radius: 16px; cursor: pointer;
+      font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 14px;
+      transition: transform .18s ease, box-shadow .18s ease, background .18s ease, border-color .18s ease;
+    }
+    #welcomeScreen .wl-btn:active { transform: translateY(1px) scale(.99); }
+    #welcomeScreen .wl-btn-primary {
+      background: var(--wl-green); color: #fff; border: 1px solid var(--wl-green);
+      box-shadow: 0 10px 24px -10px rgba(21,128,61,.7);
+    }
+    #welcomeScreen .wl-btn-primary:hover { background: var(--wl-green-deep); transform: translateY(-1px); box-shadow: 0 14px 28px -10px rgba(21,128,61,.75); }
+    #welcomeScreen .wl-btn-ghost { background: var(--wl-card); color: var(--wl-ink); border: 1px solid var(--wl-line); }
+    #welcomeScreen .wl-btn-ghost:hover { border-color: var(--wl-green); transform: translateY(-1px); }
+    #welcomeScreen .wl-btn:focus-visible, #welcomeScreen .wl-top-link:focus-visible, #welcomeScreen .wl-guest:focus-visible {
+      outline: 3px solid rgba(21,128,61,.35); outline-offset: 3px;
+    }
+    #welcomeScreen .wl-guest {
+      margin-top: 18px; background: none; border: 0; padding: 0; cursor: pointer;
+      font-size: 13px; color: var(--wl-muted); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--wl-line);
+    }
+    #welcomeScreen .wl-guest:hover { color: var(--wl-ink); text-decoration-color: currentColor; }
+
+    #welcomeScreen .wl-stats { margin-top: 40px; display: flex; gap: 32px; padding-top: 24px; border-top: 1px solid var(--wl-line); max-width: 30rem; }
+    #welcomeScreen .wl-stat b { display: block; font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 22px; letter-spacing: -.02em; }
+    #welcomeScreen .wl-stat span { font-size: 12px; color: var(--wl-muted); }
+
+    /* Visual: tumpukan kartu catatan */
+    #welcomeScreen .wl-visual { position: relative; height: 480px; }
+    #welcomeScreen .wl-note {
+      position: absolute; width: 280px; border-radius: 22px; padding: 20px;
+      background: var(--wl-card); border: 1px solid var(--wl-line);
+      box-shadow: 0 30px 60px -30px rgba(15,23,42,.35), 0 2px 6px rgba(15,23,42,.04);
+      animation: wlFloat 7s ease-in-out infinite;
+    }
+    #welcomeScreen .wl-note-1 { top: 20px; left: 8%; transform: rotate(-6deg); --r: -6deg; animation-delay: 0s; }
+    #welcomeScreen .wl-note-2 { top: 120px; right: 2%; transform: rotate(4deg); --r: 4deg; animation-delay: -2.3s; z-index: 2; }
+    #welcomeScreen .wl-note-3 { bottom: 10px; left: 16%; transform: rotate(-1.5deg); --r: -1.5deg; animation-delay: -4.6s; z-index: 3; }
+    @keyframes wlFloat {
+      0%, 100% { transform: translateY(0) rotate(var(--r)); }
+      50% { transform: translateY(-10px) rotate(var(--r)); }
+    }
+    #welcomeScreen .wl-tag {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9999px;
+      font-size: 11px; font-weight: 700; font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    #welcomeScreen .wl-tag-green { background: rgba(21,128,61,.12); color: var(--wl-green); }
+    #welcomeScreen .wl-tag-yellow { background: rgba(250,204,21,.25); color: #854D0E; }
+    #welcomeScreen .wl-tag-ink { background: rgba(15,23,42,.07); color: var(--wl-ink); }
+    html.dark #welcomeScreen .wl-tag-green { color: #4ADE80; }
+    html.dark #welcomeScreen .wl-tag-yellow { color: #FDE68A; }
+    html.dark #welcomeScreen .wl-tag-ink { background: rgba(241,245,249,.08); }
+    #welcomeScreen .wl-note h4 { margin: 14px 0 6px; font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 16px; letter-spacing: -.01em; }
+    #welcomeScreen .wl-note p { font-size: 12px; color: var(--wl-muted); line-height: 1.5; }
+    #welcomeScreen .wl-lines { margin-top: 14px; display: grid; gap: 7px; }
+    #welcomeScreen .wl-lines i { display: block; height: 6px; border-radius: 4px; background: var(--wl-line); }
+    #welcomeScreen .wl-note-foot { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+    #welcomeScreen .wl-note-foot b { font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; }
+    #welcomeScreen .wl-progress { height: 8px; border-radius: 9999px; background: var(--wl-line); overflow: hidden; margin-top: 10px; }
+    #welcomeScreen .wl-progress > span { display: block; height: 100%; width: 72%; background: linear-gradient(90deg, var(--wl-green), #22C55E); border-radius: inherit; }
+    #welcomeScreen .wl-avatars { display: flex; }
+    #welcomeScreen .wl-avatars span {
+      width: 26px; height: 26px; border-radius: 9999px; border: 2px solid var(--wl-card); margin-left: -8px;
+      display: grid; place-items: center; font-size: 10px; font-weight: 800; color: #fff; font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    #welcomeScreen .wl-avatars span:first-child { margin-left: 0; }
+
+    #welcomeScreen .wl-foot {
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
+      font-size: 12px; color: var(--wl-muted); padding-top: 20px; border-top: 1px solid var(--wl-line);
+    }
+    #welcomeScreen .wl-foot-items { display: flex; flex-wrap: wrap; gap: 18px; }
+    #welcomeScreen .wl-foot-items span { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* Animasi masuk */
+    #welcomeScreen .wl-rise { opacity: 0; transform: translateY(14px); animation: wlRise .8s cubic-bezier(.2,.7,.2,1) forwards; }
+    #welcomeScreen .wl-d1 { animation-delay: .05s; } #welcomeScreen .wl-d2 { animation-delay: .15s; }
+    #welcomeScreen .wl-d3 { animation-delay: .25s; } #welcomeScreen .wl-d4 { animation-delay: .35s; }
+    #welcomeScreen .wl-d5 { animation-delay: .45s; }
+    @keyframes wlRise { to { opacity: 1; transform: none; } }
+
+    @media (max-width: 900px) {
+      #welcomeScreen .wl-shell { padding: 20px 16px 24px; }
+      #welcomeScreen .wl-main { grid-template-columns: 1fr; gap: 28px; padding: 32px 0 28px; }
+      #welcomeScreen .wl-visual { height: 300px; order: -1; max-width: 420px; width: 100%; margin: 0 auto; }
+      #welcomeScreen .wl-note { width: 220px; padding: 16px; }
+      #welcomeScreen .wl-note-1 { left: 0; top: 0; }
+      #welcomeScreen .wl-note-2 { right: 0; top: 70px; }
+      #welcomeScreen .wl-note-3 { left: 12%; bottom: 0; }
+      #welcomeScreen .wl-lead { font-size: 15px; }
+      #welcomeScreen .wl-actions .wl-btn { flex: 1 1 160px; }
+      #welcomeScreen .wl-stats { gap: 20px; }
+      #welcomeScreen .wl-stat b { font-size: 17px; white-space: nowrap; }
+    }
+    @media (max-width: 480px) {
+      #welcomeScreen .wl-visual { height: 250px; }
+      #welcomeScreen .wl-note { width: 190px; }
+      #welcomeScreen .wl-note .wl-lines, #welcomeScreen .wl-note p { display: none; }
+      #welcomeScreen .wl-top-link { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #welcomeScreen .wl-note, #welcomeScreen .wl-rise { animation: none !important; opacity: 1; transform: none; }
+      #welcomeScreen, #welcomeScreen.wl-hidden { transition: none; }
+    }
+  </style>
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-brand-yellowSoft selection:text-brand-brown">
+
+<!-- ===================================================================== -->
+<!-- WELCOME PAGE (tampil sebelum homepage bila belum login)               -->
+<!-- ===================================================================== -->
+<section id="welcomeScreen" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+  <div class="wl-bg-grid" aria-hidden="true"></div>
+  <div class="wl-glow wl-glow-a" aria-hidden="true"></div>
+  <div class="wl-glow wl-glow-b" aria-hidden="true"></div>
+
+  <div class="wl-shell">
+    <header class="wl-top wl-rise wl-d1">
+      <div class="wl-brand">
+        <span class="wl-brand-mark"><i data-lucide="book-open-check" class="w-5 h-5"></i></span>
+        <span>StudyNotes</span>
+      </div>
+      <button type="button" class="wl-top-link" onclick="welcomeOpenAuth('login')">Sudah punya akun? Masuk</button>
+    </header>
+
+    <main class="wl-main">
+      <div>
+        <span class="wl-eyebrow wl-rise wl-d1"><span class="wl-eyebrow-dot"></span>Catatan pelajaran digital SMP &amp; SMA</span>
+        <h1 id="welcomeTitle" class="wl-title wl-rise wl-d2">Belajar lebih rapi,<br>dari catatan <em>terbaik</em>.</h1>
+        <p class="wl-lead wl-rise wl-d3">Temukan ringkasan materi yang dikurasi, belajar bareng teman sekelas, dan jual catatanmu sendiri sebagai Kreator, semuanya di satu tempat.</p>
+
+        <div class="wl-actions wl-rise wl-d4">
+          <button type="button" class="wl-btn wl-btn-primary" onclick="welcomeOpenAuth('register')">
+            <span>Daftar Gratis</span><i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+          <button type="button" class="wl-btn wl-btn-ghost" onclick="welcomeOpenAuth('login')">
+            <i data-lucide="log-in" class="w-4 h-4"></i><span>Masuk</span>
+          </button>
+        </div>
+        <button type="button" class="wl-guest wl-rise wl-d4" onclick="welcomeContinueAsGuest()">Lihat-lihat dulu tanpa akun</button>
+
+        <div class="wl-stats wl-rise wl-d5">
+          <div class="wl-stat"><b>SMP &amp; SMA</b><span>Plus TKA &amp; UTBK</span></div>
+          <div class="wl-stat"><b>PDF</b><span>Ber-watermark aman</span></div>
+          <div class="wl-stat"><b>60%</b><span>Komisi Kreator</span></div>
+        </div>
+      </div>
+
+      <div class="wl-visual wl-rise wl-d3" aria-hidden="true">
+        <div class="wl-note wl-note-1">
+          <span class="wl-tag wl-tag-yellow"><i data-lucide="sigma" class="w-3 h-3"></i>Matematika · SMA 11</span>
+          <h4>Turunan Fungsi</h4>
+          <p>Konsep limit, aturan rantai, dan 30 soal latihan.</p>
+          <div class="wl-lines"><i style="width:92%"></i><i style="width:78%"></i><i style="width:60%"></i></div>
+        </div>
+        <div class="wl-note wl-note-2">
+          <span class="wl-tag wl-tag-green"><i data-lucide="layout-dashboard" class="w-3 h-3"></i>Study Dashboard</span>
+          <h4>Progres minggu ini</h4>
+          <div class="wl-note-foot"><span style="color:var(--wl-muted)">Biologi · Sel</span><b>72%</b></div>
+          <div class="wl-progress"><span></span></div>
+        </div>
+        <div class="wl-note wl-note-3">
+          <span class="wl-tag wl-tag-ink"><i data-lucide="users" class="w-3 h-3"></i>Grup Belajar</span>
+          <h4>Persiapan UTBK 2027</h4>
+          <p>Diskusi soal penalaran bareng teman satu angkatan.</p>
+          <div class="wl-note-foot">
+            <div class="wl-avatars">
+              <span style="background:#15803D">D</span><span style="background:#CA8A04">B</span><span style="background:#0F172A">R</span>
+            </div>
+            <b style="color:var(--wl-green)">+24 aktif</b>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="wl-foot wl-rise wl-d5">
+      <div class="wl-foot-items">
+        <span><i data-lucide="shield-check" class="w-3.5 h-3.5"></i>Login aman dengan OTP</span>
+        <span><i data-lucide="credit-card" class="w-3.5 h-3.5"></i>Pembayaran via Midtrans</span>
+        <span><i data-lucide="headphones" class="w-3.5 h-3.5"></i>Live Customer Service</span>
+      </div>
+      <span>© 2026 StudyNotes</span>
+    </footer>
+  </div>
+</section>
+<script>
+  // Sembunyikan langsung (tanpa kedip) jika sudah login atau memilih lihat-lihat sebagai tamu.
+  (function () {
+    var el = document.getElementById('welcomeScreen');
+    var skip = false;
+    try {
+      var s = JSON.parse(localStorage.getItem('studynotes_store_v4') || 'null');
+      if (s && s.currentUser && s.currentUser.email) skip = true;
+    } catch (e) {}
+    try { if (sessionStorage.getItem('sn_welcome_guest') === '1') skip = true; } catch (e) {}
+    if (skip) el.classList.add('wl-hidden');
+    else document.body.classList.add('sn-welcome-open');
+  })();
+</script>
+
 <div id="appViewportFrame" class="min-h-screen flex flex-col w-full transition-all duration-300">
 
   <!-- ===================================================================== -->
@@ -8652,6 +8948,72 @@
 
       if (window.lucide) lucide.createIcons();
     });
+  </script>
+  <!-- ===================================================================== -->
+  <!-- WELCOME PAGE CONTROLLER                                               -->
+  <!-- ===================================================================== -->
+  <script>
+    (function () {
+      const GUEST_KEY = 'sn_welcome_guest';
+      const isLoggedIn = () => Boolean(typeof state !== 'undefined' && state.currentUser && state.currentUser.email);
+
+      function hideWelcome() {
+        const el = document.getElementById('welcomeScreen');
+        if (el) el.classList.add('wl-hidden');
+        document.body.classList.remove('sn-welcome-open');
+      }
+
+      function showWelcome() {
+        const el = document.getElementById('welcomeScreen');
+        if (!el) return;
+        el.scrollTop = 0;
+        el.classList.remove('wl-hidden');
+        document.body.classList.add('sn-welcome-open');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function goToHomepage() {
+        hideWelcome();
+        if (typeof navigateToPage === 'function') {
+          try { navigateToPage('market'); } catch (e) {}
+        }
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+
+      window.welcomeOpenAuth = function (mode) {
+        if (typeof openAuthModal === 'function') openAuthModal(mode === 'register' ? 'register' : 'login');
+      };
+
+      window.welcomeContinueAsGuest = function () {
+        try { sessionStorage.setItem(GUEST_KEY, '1'); } catch (e) {}
+        goToHomepage();
+      };
+
+      // Pantau perubahan status login lewat renderAuthHeader (dipanggil di setiap login/daftar/logout).
+      let wasLoggedIn = isLoggedIn();
+      const originalRender = window.renderAuthHeader;
+      if (typeof originalRender === 'function') {
+        window.renderAuthHeader = function () {
+          const result = originalRender.apply(this, arguments);
+          const nowLoggedIn = isLoggedIn();
+          if (nowLoggedIn && !wasLoggedIn) {
+            // Baru saja masuk / selesai daftar -> langsung ke homepage.
+            goToHomepage();
+          } else if (!nowLoggedIn && wasLoggedIn) {
+            // Keluar akun -> kembali ke welcome page.
+            try { sessionStorage.removeItem(GUEST_KEY); } catch (e) {}
+            showWelcome();
+          }
+          wasLoggedIn = nowLoggedIn;
+          return result;
+        };
+      }
+
+      window.addEventListener('DOMContentLoaded', () => {
+        if (isLoggedIn()) hideWelcome();
+        if (window.lucide) lucide.createIcons();
+      });
+    })();
   </script>
 </body>
 </html>
