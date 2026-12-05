@@ -2125,14 +2125,8 @@
 
           <p id="otpTargetEmailText" class="text-[11px] font-semibold text-slate-700 break-all">email@gmail.com</p>
           <p id="otpDeliveryDesc" class="text-[11px] text-slate-600 leading-relaxed">
-            Sedang menghubungi layanan EmailJS untuk mengirimkan kode OTP 6 digit ke kotak masuk Gmail Anda...
+            Kode OTP 6 digit dikirim ke email Anda. Kode berlaku 5 menit.
           </p>
-
-          <!-- Fallback Box (Hanya muncul jika gagal koneksi jaringan / kuota EmailJS habis) -->
-          <div id="otpFallbackBox" class="hidden pt-1.5 border-t border-amber-200 flex items-center justify-between gap-2">
-            <span class="text-[11px] text-amber-800">Kode Cadangan Offline: <strong id="fallbackOtpCodeText" class="font-display text-brand-ink tracking-wider">------</strong></span>
-            <button type="button" onclick="autoFillOtp()" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-display font-bold cursor-pointer shrink-0">Isi Otomatis</button>
-          </div>
 
           <!-- Resend Action Row -->
           <div class="pt-1 flex items-center justify-between gap-2 border-t border-emerald-200/70">
@@ -2603,6 +2597,9 @@
       return (err) => {
         if (err && err.code === 'aborted') return;
         console.warn(`Firestore listener [${colName}]:`, err?.message || err);
+        // Ditolak Rules untuk koleksi yang memang dibatasi (mis. pengunjung tamu): bukan masalah koneksi.
+        const RESTRICTED = ['sn_users', 'sn_orders', 'sn_withdrawals', 'sn_admin_withdrawals', 'sn_login_logs', 'sn_chats'];
+        if (err && err.code === 'permission-denied' && RESTRICTED.indexOf(colName) !== -1) return;
         updateCloudStatusUI(false, 'Local Mode');
       };
     }
@@ -6561,6 +6558,16 @@
       `).join('');
     }
 
+    // Pendengar data Firestore berhenti jika ditolak Rules. Sambungkan ulang setiap status login berubah
+    // agar data yang tadinya ditolak (mis. daftar pengguna, data admin) termuat setelah login/logout.
+    window.__SN_rebindCloud = function () {
+      if (typeof window.connectFirebaseCloud !== 'function' || typeof window.getSavedFirebaseConfig !== 'function') return;
+      clearTimeout(window.__SN_rebindTimer);
+      window.__SN_rebindTimer = setTimeout(() => {
+        try { window.connectFirebaseCloud(window.getSavedFirebaseConfig(), false); } catch (e) {}
+      }, 500);
+    };
+
     // Jika sesi lokal ada tetapi sesi Firebase Auth perangkat ini tidak cocok (mis. data lama), minta login ulang.
     window.__SN_reconcileSession = function () {
       const A = window.__SN_AUTH__;
@@ -6613,6 +6620,7 @@
       window.updateShortcutCounters();
       recordActivityLog(getCurrentActorInfo(), 'Masuk Akun (1-Klik)', `Login ke akun ${user.email}`, 'AUTH');
       showToast(`Selamat datang kembali, ${user.name}!`);
+      if (typeof window.__SN_rebindCloud === 'function') window.__SN_rebindCloud();
     }
 
     function quickStudentLogin() {
@@ -6684,6 +6692,67 @@
       return rec;
     }
 
+    async function callAuthOtp(payload) {
+      try {
+        const resp = await fetch('/api/auth-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json().catch(() => ({}));
+        return { ok: resp.ok, status: resp.status, data };
+      } catch (e) {
+        return { ok: false, status: 0, data: { reason: 'network' } };
+      }
+    }
+
+    function otpErrorMessage(r) {
+      const reason = (r && r.data && r.data.reason) || '';
+      const map = {
+        exists: 'Email sudah terdaftar. Silakan masuk.',
+        not_found: 'Akun tidak ditemukan.',
+        cooldown: 'Tunggu 30 detik sebelum kirim ulang OTP.',
+        hourly: 'Batas pengiriman OTP per jam tercapai. Coba lagi nanti.',
+        throttled: 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.',
+        mail_failed: 'Email OTP gagal terkirim. Coba lagi nanti.',
+        network: 'Koneksi bermasalah. Periksa internet lalu coba lagi.',
+        wrong: 'Kode OTP tidak sesuai.',
+        expired: 'Kode OTP kedaluwarsa. Kirim ulang OTP.',
+        locked: 'Terlalu banyak salah. Kirim ulang OTP.',
+        weak: 'Kata sandi minimal 6 karakter.',
+        bad_email: 'Alamat email tidak valid.'
+      };
+      return map[reason] || 'Terjadi kendala. Coba lagi sebentar lagi.';
+    }
+
+    function startOtpCountdown(seconds) {
+      if (state.otpTimerInterval) clearInterval(state.otpTimerInterval);
+      let left = seconds;
+      const el = document.getElementById('otpCountdownText');
+      const tick = () => {
+        if (el) el.textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+      };
+      tick();
+      state.otpTimerInterval = setInterval(() => {
+        left -= 1;
+        if (left <= 0) { left = 0; clearInterval(state.otpTimerInterval); }
+        tick();
+      }, 1000);
+    }
+
+    function showOtpStep(email) {
+      document.getElementById('authCredentialsStep').classList.add('hidden');
+      document.getElementById('authOtpStep').classList.remove('hidden');
+      document.getElementById('otpTargetEmailText').textContent = email;
+      const title = document.querySelector('#otpDeliveryTitle span');
+      if (title) title.textContent = 'Kode OTP dikirim ke email Anda';
+      const desc = document.getElementById('otpDeliveryDesc');
+      if (desc) desc.textContent = 'Masukkan kode 6 digit dari email. Cek folder Inbox atau Spam. Kode berlaku 5 menit.';
+      const inp = document.getElementById('otpCodeInput');
+      if (inp) inp.value = '';
+      startOtpCountdown(300);
+    }
+
     async function handleAuthSubmit(event) {
       event.preventDefault();
       const email = (document.getElementById('authEmailInput')?.value || '').trim().toLowerCase();
@@ -6701,60 +6770,38 @@
       if (submitBtn) submitBtn.disabled = true;
 
       try {
-        const existing = (window.USERS || []).find((u) => (u.email || '').toLowerCase() === email);
         if (state.authMode === 'login') {
           const res = await firebaseLoginWithMigration(email, password);
           if (!res.ok) {
             showToast(authFailureMessage(res.reason));
             return;
           }
-          state.pendingAuth = { mode: 'login', user: existing || ensureUserRecordForAuthEmail(email), remember };
-        } else {
-          if (existing) {
-            showToast('Email sudah terdaftar. Silakan masuk.');
+          const existing = (window.USERS || []).find((u) => (u.email || '').toLowerCase() === email);
+          const user = existing || ensureUserRecordForAuthEmail(email);
+          const otp = await callAuthOtp({ action: 'send', email, purpose: 'login', name: user.name });
+          if (!otp.ok) {
+            // Email OTP tidak terkirim: kata sandi sudah terverifikasi Firebase, jadi tetap boleh masuk.
+            showToast('OTP email tidak terkirim, masuk memakai kata sandi saja.');
+            if (remember) saveRememberedAccount(user);
+            state.pendingAuth = null;
+            loginDirectlyWithUser(email);
             return;
           }
+          state.pendingAuth = { mode: 'login', email, user, remember };
+          showOtpStep(email);
+        } else {
           if (password.length < 6) {
             showToast('Kata sandi minimal 6 karakter.');
             return;
           }
-          const refInput = (document.getElementById('authReferralInput')?.value || '').trim().toUpperCase();
-          const validRef = (window.USERS || []).some((u) => (u.referralCode || '').toUpperCase() === refInput);
-          const newUser = {
-            name: name || email.split('@')[0],
-            email,
-            role: 'student',
-            gradeLevel: state.regGradeLevel || 'SMA',
-            referralCode: generateUniqueReferralCode(name || email),
-            referredBy: validRef ? refInput : null,
-            referralDiscountActive: validRef,
-            referralDiscountUsed: false,
-            purchasedIds: [],
-            studyProgress: {},
-            joinedAt: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
-            isOnline: true,
-            lastSeen: 'Baru saja',
-            lastSeenMs: Date.now()
-          };
-          state.pendingAuth = { mode: 'register', user: newUser, remember, password };
-        }
-
-        const otp = String(Math.floor(100000 + Math.random() * 900000));
-        state.generatedOtp = otp;
-        document.getElementById('authCredentialsStep').classList.add('hidden');
-        document.getElementById('authOtpStep').classList.remove('hidden');
-        document.getElementById('otpTargetEmailText').textContent = email;
-        document.getElementById('otpDeliveryTitle').textContent = 'Kode OTP 6 Digit Siap Diverifikasi';
-        document.getElementById('otpDeliveryDesc').textContent = 'Masukkan kode OTP dari Gmail Anda atau gunakan kode verifikasi cepat di bawah.';
-        document.getElementById('otpFallbackBox').classList.remove('hidden');
-        document.getElementById('fallbackOtpCodeText').textContent = otp;
-
-        if (window.emailjs && typeof window.emailjs.send === 'function') {
-          window.emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
-            to_email: email,
-            otp_code: otp,
-            user_name: state.pendingAuth.user.name
-          }).catch(() => {});
+          const referral = (document.getElementById('authReferralInput')?.value || '').trim().toUpperCase();
+          const otp = await callAuthOtp({ action: 'send', email, purpose: 'register', name });
+          if (!otp.ok) {
+            showToast(otpErrorMessage(otp));
+            return;
+          }
+          state.pendingAuth = { mode: 'register', email, password, name, gradeLevel: state.regGradeLevel || 'SMA', referral, remember };
+          showOtpStep(email);
         }
       } finally {
         if (submitBtn) submitBtn.disabled = false;
@@ -6776,50 +6823,56 @@
       showToast('Jika email terdaftar, tautan atur ulang kata sandi sudah dikirim. Cek inbox/spam.');
     }
 
-    function autoFillOtp() {
-      const inp = document.getElementById('otpCodeInput');
-      if (inp && state.generatedOtp) inp.value = state.generatedOtp;
-    }
-
-    function resendOtpCode() {
-      const otp = String(Math.floor(100000 + Math.random() * 900000));
-      state.generatedOtp = otp;
-      document.getElementById('fallbackOtpCodeText').textContent = otp;
-      showToast('Kode OTP baru telah dibuat.');
+    async function resendOtpCode() {
+      const p = state.pendingAuth;
+      if (!p) return;
+      const r = await callAuthOtp({ action: 'send', email: p.email, purpose: p.mode === 'register' ? 'register' : 'login', name: p.name || (p.user && p.user.name) || '' });
+      if (!r.ok) { showToast(otpErrorMessage(r)); return; }
+      startOtpCountdown(300);
+      showToast('Kode OTP baru sudah dikirim ke email.');
     }
 
     function backToCredentialsStep() {
+      if (state.otpTimerInterval) clearInterval(state.otpTimerInterval);
       document.getElementById('authOtpStep').classList.add('hidden');
       document.getElementById('authCredentialsStep').classList.remove('hidden');
     }
 
     async function verifyOtpCode() {
       const code = (document.getElementById('otpCodeInput')?.value || '').trim();
-      if (!state.pendingAuth || code !== state.generatedOtp) {
-        showToast('Kode OTP 6 digit tidak sesuai.');
+      const p = state.pendingAuth;
+      if (!p) return;
+      if (!/^\d{6}$/.test(code)) {
+        showToast('Masukkan 6 digit kode OTP.');
         return;
       }
 
-      const { mode, user, remember, password } = state.pendingAuth;
-      if (mode === 'register') {
+      let user = p.user;
+      if (p.mode === 'register') {
+        const r = await callAuthOtp({
+          action: 'register', email: p.email, password: p.password, name: p.name,
+          gradeLevel: p.gradeLevel, referral: p.referral, code
+        });
+        if (!r.ok) { showToast(otpErrorMessage(r)); return; }
         try {
-          await window.__SN_AUTH__.signUp(user.email, password);
+          await window.__SN_AUTH__.signIn(p.email, p.password);
         } catch (e) {
-          const c = (e && e.code) || '';
-          showToast(c === 'auth/email-already-in-use' ? 'Email sudah terdaftar. Silakan masuk.'
-            : c === 'auth/weak-password' ? 'Kata sandi terlalu lemah (minimal 6 karakter).'
-            : 'Pendaftaran gagal. Coba lagi sebentar lagi.');
+          showToast('Akun berhasil dibuat, tetapi masuk gagal. Silakan masuk manual.');
+          state.pendingAuth = null;
+          backToCredentialsStep();
           return;
         }
-        window.USERS.push(user);
-        if (window.__SN_CLOUD__ && window.__SN_CLOUD__.ready) {
-          window.__SN_CLOUD__.pushDoc('sn_users', user.email.toLowerCase(), user);
-        }
+        user = r.data.user;
+        if (!(window.USERS || []).some((u) => (u.email || '').toLowerCase() === p.email)) window.USERS.push(user);
+      } else {
+        const r = await callAuthOtp({ action: 'verify', email: p.email, code });
+        if (!r.ok) { showToast(otpErrorMessage(r)); return; }
       }
-      if (remember) saveRememberedAccount(user);
+
+      if (p.remember) saveRememberedAccount(user);
       state.pendingAuth = null;
-      state.generatedOtp = null;
-      loginDirectlyWithUser(user.email);
+      if (state.otpTimerInterval) clearInterval(state.otpTimerInterval);
+      loginDirectlyWithUser(p.email);
     }
 
     function logoutCurrentUser() {
@@ -6844,7 +6897,11 @@
       window.updateShortcutCounters();
       showToast('Berhasil keluar dari akun.');
       // Tunda sebentar agar penulisan penutupan sesi ke cloud selesai sebelum keluar dari Firebase Auth.
-      setTimeout(() => { if (window.__SN_AUTH__) window.__SN_AUTH__.signOut(); }, 1500);
+      setTimeout(() => {
+        if (window.__SN_AUTH__) {
+          Promise.resolve(window.__SN_AUTH__.signOut()).then(() => window.__SN_rebindCloud && window.__SN_rebindCloud());
+        }
+      }, 1500);
     }
 
     // =========================================================================
