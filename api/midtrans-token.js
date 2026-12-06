@@ -1,7 +1,22 @@
 // POST /api/midtrans-token   (Authorization: Bearer <ID token Firebase>)
 // Body: { cart: [productId, ...], promoCode?: string }
 // Harga & diskon dihitung di SERVER dari data produk di Firestore. Browser tidak bisa mengubah nominal.
+// Versi ini: (1) log + pesan error per TAHAP, (2) batas waktu tiap panggilan luar,
+// (3) promo UTBK2027 hanya berlaku untuk produk level 'UTBK'.
 const S = require('./_lib/server');
+
+// Batalkan bila satu panggilan macet terlalu lama, supaya penyebabnya terlihat jelas.
+function withTimeout(promise, ms, label) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error('Timeout ' + ms + 'ms pada tahap: ' + label);
+      err.code = 'step-timeout';
+      reject(err);
+    }, ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -9,23 +24,32 @@ module.exports = async (req, res) => {
   if (!process.env.MIDTRANS_SERVER_KEY || !process.env.FIREBASE_SERVICE_ACCOUNT) {
     return res.status(500).json({ error: 'Konfigurasi server belum lengkap (MIDTRANS_SERVER_KEY / FIREBASE_SERVICE_ACCOUNT).' });
   }
-  const user = await S.authUser(req);
-  if (!user || user.anonymous || !user.email) return res.status(401).json({ error: 'Silakan masuk dulu untuk membayar.' });
-  if (S.limited('tok:' + user.email, 10)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
+
+  const t0 = Date.now();
+  let step = 'auth';
+  const lap = (name) => { step = name; console.log('[midtrans-token] tahap=' + name + ' t=' + (Date.now() - t0) + 'ms'); };
 
   try {
+    lap('auth');
+    const user = await withTimeout(S.authUser(req), 15000, 'auth');
+    if (!user || user.anonymous || !user.email) return res.status(401).json({ error: 'Silakan masuk dulu untuk membayar.' });
+    if (S.limited('tok:' + user.email, 10)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
+
     const body = S.readBody(req);
     const ids = Array.from(new Set((Array.isArray(body.cart) ? body.cart : []).map((x) => String(x)).filter(Boolean))).slice(0, 30);
     if (!ids.length) return res.status(400).json({ error: 'Keranjang kosong.' });
 
-    const [userSnap, ...pSnaps] = await Promise.all([
+    lap('firestore-baca');
+    const [userSnap, ...pSnaps] = await withTimeout(Promise.all([
       S.col('sn_users').doc(user.email).get(),
       ...ids.map((id) => S.col('sn_products').doc(id).get())
-    ]);
+    ]), 20000, 'firestore-baca');
     const userData = userSnap.exists ? userSnap.data() : {};
     const owned = new Set((userData.purchasedIds || []).map(String));
 
+    lap('hitung-harga');
     const items = [];
+    let promoEligible = 0; // subtotal produk yang boleh kena promo (khusus level UTBK)
     for (let i = 0; i < ids.length; i++) {
       const s = pSnaps[i];
       if (!s.exists) return res.status(400).json({ error: 'Salah satu produk tidak ditemukan di server. Muat ulang halaman.' });
@@ -33,11 +57,14 @@ module.exports = async (req, res) => {
       if (owned.has(ids[i])) return res.status(400).json({ error: `"${p.title || ids[i]}" sudah kamu miliki.` });
       const price = Math.round(Number(p.price || 0));
       if (!(price > 0)) return res.status(400).json({ error: `Harga "${p.title || ids[i]}" tidak valid.` });
+      if (String(p.level || '') === 'UTBK') promoEligible += price;
       items.push({ productId: ids[i], title: String(p.title || 'Catatan StudyNotes'), price, sellerEmail: String(p.authorEmail || 'bunga.tutor@gmail.com').toLowerCase() });
     }
 
     const subtotal = items.reduce((a, it) => a + it.price, 0);
-    const promoDiscount = String(body.promoCode || '').trim().toUpperCase() === 'UTBK2027' ? Math.round(subtotal * 0.15) : 0;
+    const promoCode = String(body.promoCode || '').trim().toUpperCase();
+    // Diskon 15% hanya dari produk UTBK. Jika tidak ada produk UTBK, diskon 0.
+    const promoDiscount = promoCode === 'UTBK2027' ? Math.round(promoEligible * 0.15) : 0;
     const refActive = Boolean(userData.referralDiscountActive) && !userData.referralDiscountUsed;
     const refDiscount = refActive ? Math.round((subtotal - promoDiscount) * 0.05) : 0;
     const serviceFee = 1000;
@@ -52,6 +79,7 @@ module.exports = async (req, res) => {
     const orderId = 'SN-' + Date.now() + '-' + S.crypto.randomBytes(2).toString('hex').toUpperCase();
     const buyerName = String(userData.name || user.email.split('@')[0]).slice(0, 50);
 
+    lap('midtrans');
     const r = await fetch(S.snapBase() + '/snap/v1/transactions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json', authorization: S.basicAuth() },
@@ -60,23 +88,31 @@ module.exports = async (req, res) => {
         item_details: itemDetails,
         customer_details: { first_name: buyerName, email: user.email },
         credit_card: { secure: true }
-      })
+      }),
+      signal: AbortSignal.timeout(20000)
     });
     const mt = await r.json().catch(() => ({}));
     if (!r.ok || !mt.token) {
       console.error('Midtrans snap error', r.status, JSON.stringify(mt).slice(0, 300));
-      return res.status(502).json({ error: 'Gagal membuat transaksi Midtrans.' });
+      return res.status(502).json({ error: 'Gagal membuat transaksi Midtrans (kode ' + r.status + '). Cek MIDTRANS_SERVER_KEY (harus Server Key sandbox).' });
     }
 
     // Catatan tepercaya (hanya server yang bisa membaca/menulis). Dipakai untuk memproses pesanan setelah lunas.
-    await S.db().collection('private_checkouts').doc(orderId).set({
+    lap('firestore-tulis');
+    await withTimeout(S.db().collection('private_checkouts').doc(orderId).set({
       orderId, buyerEmail: user.email, buyerName, items, subtotal, promoDiscount, refDiscount, serviceFee,
       usedReferral: refDiscount > 0, gross, status: 'pending', createdAtMs: Date.now()
-    });
+    }), 20000, 'firestore-tulis');
 
+    lap('selesai');
     return res.status(200).json({ token: mt.token, orderId });
   } catch (e) {
-    console.error('midtrans-token error', e);
-    return res.status(500).json({ error: 'Server error' });
+    console.error('[midtrans-token] GAGAL di tahap=' + step + ' setelah ' + (Date.now() - t0) + 'ms',
+      'code=' + (e && e.code), 'name=' + (e && e.name), 'msg=' + (e && e.message));
+    // "detail" hanya untuk diagnosis; boleh dihapus setelah masalah selesai.
+    return res.status(500).json({
+      error: 'Server error (tahap: ' + step + ')',
+      detail: String((e && (e.code || e.name)) || '') + ' ' + String((e && e.message) || '').slice(0, 160)
+    });
   }
 };
