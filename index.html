@@ -1550,10 +1550,6 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-3 shrink-0">
-          <div class="bg-brand-bg border border-brand-border rounded-2xl px-3.5 py-2.5 text-left">
-            <span class="block text-[10px] font-display font-bold uppercase tracking-wider text-slate-400">Progres Rata-Rata</span>
-            <p id="studyRoomsAvgProgressText" class="font-display font-extrabold text-sm text-brand-green mt-0.5">0%</p>
-          </div>
           <button type="button" id="createStudyRoomBtn" onclick="openCreateStudyRoomModal()" class="px-4 py-3 rounded-2xl bg-brand-green hover:bg-brand-greenHover text-white font-display font-extrabold text-xs sm:text-sm inline-flex items-center gap-2 shadow-sm transition cursor-pointer">
             <i data-lucide="plus-circle" class="w-4 h-4"></i>
             <span>+ Buat Grup Kelas Baru</span>
@@ -2521,13 +2517,6 @@
           <div id="rememberedAccountsList" class="space-y-1.5"></div>
         </div>
 
-        <!-- Public Student Quick Demo Only -->
-        <div class="pt-3 border-t border-brand-border">
-          <p class="text-[11px] text-slate-400 text-center mb-2">Coba cepat sebagai Akun Pelajar:</p>
-          <button type="button" onclick="quickStudentLogin()" class="w-full py-2 rounded-xl bg-brand-bg hover:bg-slate-100 border border-brand-border text-xs font-display font-bold text-slate-700 cursor-pointer">
-            Masuk Akun Pelajar Demo (Dimas SMA 11)
-          </button>
-        </div>
       </div>
 
       <!-- Step 2: 6-Digit EmailJS Gmail OTP Verification -->
@@ -3712,7 +3701,6 @@
           creatorEmail: 'bunga.tutor@gmail.com',
           members: [
             { name: 'Bunga Mega', email: 'bunga.tutor@gmail.com', roleLabel: 'Koordinator Kelas', joinedAt: '20 Nov 2026' },
-            { name: 'Dimas Pratama', email: 'dimas.sma11@gmail.com', roleLabel: 'Anggota', joinedAt: '22 Nov 2026' },
             { name: 'Nadia Rahma', email: 'nadia.sma12@gmail.com', roleLabel: 'Anggota', joinedAt: '23 Nov 2026' }
           ],
           targets: [
@@ -3724,7 +3712,7 @@
               progress: 100,
               ownerName: 'Bunga Mega',
               ownerEmail: 'bunga.tutor@gmail.com',
-              cheers: ['dimas.sma11@gmail.com', 'nadia.sma12@gmail.com']
+              cheers: ['nadia.sma12@gmail.com']
             },
             {
               id: 'TGT-1202',
@@ -3736,16 +3724,6 @@
               ownerEmail: 'nadia.sma12@gmail.com',
               cheers: ['bunga.tutor@gmail.com']
             },
-            {
-              id: 'TGT-1203',
-              title: 'Ringkasan Kinematika & Fluida + 15 Soal HOTS',
-              subject: 'Fisika',
-              deadline: '2.5 Jam • Sabtu',
-              progress: 50,
-              ownerName: 'Dimas Pratama',
-              ownerEmail: 'dimas.sma11@gmail.com',
-              cheers: []
-            }
           ],
           messages: [
             {
@@ -3766,15 +3744,6 @@
               time: '19.14',
               createdAtMs: 1764491640000
             },
-            {
-              id: 'GMSG-1203',
-              senderName: 'Dimas Pratama',
-              senderEmail: 'dimas.sma11@gmail.com',
-              senderBadge: 'Anggota • Kelas 12 SMA',
-              text: 'Mantap tipsnya Nad! Aku lanjut kejar target Fisika malam ini, semangat semuanya!',
-              time: '19.18',
-              createdAtMs: 1764491880000
-            }
           ]
         },
         {
@@ -3844,7 +3813,6 @@
           creatorEmail: 'rafi.utbk@gmail.com',
           members: [
             { name: 'Rafi Akbar', email: 'rafi.utbk@gmail.com', roleLabel: 'Mentor Kelas 10', joinedAt: '19 Nov 2026' },
-            { name: 'Dimas Pratama', email: 'dimas.sma11@gmail.com', roleLabel: 'Anggota', joinedAt: '25 Nov 2026' }
           ],
           targets: [
             {
@@ -3855,18 +3823,8 @@
               progress: 100,
               ownerName: 'Rafi Akbar',
               ownerEmail: 'rafi.utbk@gmail.com',
-              cheers: ['dimas.sma11@gmail.com']
-            },
-            {
-              id: 'TGT-1002',
-              title: 'Membuat Peta Konsep Sel & Sistem Gerak',
-              subject: 'Biologi',
-              deadline: '2 Jam • Minggu',
-              progress: 25,
-              ownerName: 'Dimas Pratama',
-              ownerEmail: 'dimas.sma11@gmail.com',
               cheers: []
-            }
+            },
           ],
           messages: [
             {
@@ -3878,15 +3836,6 @@
               time: '16.30',
               createdAtMs: 1764481800000
             },
-            {
-              id: 'GMSG-1002',
-              senderName: 'Dimas Pratama',
-              senderEmail: 'dimas.sma11@gmail.com',
-              senderBadge: 'Anggota • Kelas 10 SMA',
-              text: 'Keren banget! Aku lagi bikin peta konsep Biologi dulu biar makin gampang diingat.',
-              time: '16.35',
-              createdAtMs: 1764482100000
-            }
           ]
         },
         {
@@ -3900,7 +3849,6 @@
           creatorEmail: 'salsa.smp8@gmail.com',
           members: [
             { name: 'Salsa Kirana', email: 'salsa.smp8@gmail.com', roleLabel: 'Koordinator', joinedAt: '20 Nov 2026' },
-            { name: 'Dimas Pratama', email: 'dimas.sma11@gmail.com', roleLabel: 'Kakak Pembimbing', joinedAt: '26 Nov 2026' }
           ],
           targets: [
             {
@@ -3911,18 +3859,8 @@
               progress: 75,
               ownerName: 'Salsa Kirana',
               ownerEmail: 'salsa.smp8@gmail.com',
-              cheers: ['dimas.sma11@gmail.com']
-            },
-            {
-              id: 'TGT-0902',
-              title: 'Ringkasan Permintaan, Penawaran & Inflasi',
-              subject: 'Ekonomi',
-              deadline: '1.5 Jam • Sabtu',
-              progress: 50,
-              ownerName: 'Dimas Pratama',
-              ownerEmail: 'dimas.sma11@gmail.com',
               cheers: []
-            }
+            },
           ],
           messages: [
             {
@@ -3934,15 +3872,6 @@
               time: '15.20',
               createdAtMs: 1764477600000
             },
-            {
-              id: 'GMSG-0902',
-              senderName: 'Dimas Pratama',
-              senderEmail: 'dimas.sma11@gmail.com',
-              senderBadge: 'Kakak Pembimbing • Kelas 9 SMP',
-              text: 'Setuju banget! Tulis diketahui & ditanya dulu sebelum eliminasi/substitusi, pasti lebih rapi dan minim keliru.',
-              time: '15.25',
-              createdAtMs: 1764477900000
-            }
           ]
         }
       ],
@@ -3980,25 +3909,6 @@
           joinedAt: '10 Jan 2026',
           isOnline: false,
           lastSeen: '10 Jan 2026, 09.15',
-          lastSeenMs: 0
-        },
-        {
-          name: 'Dimas Pratama',
-          email: 'dimas.sma11@gmail.com',
-          role: 'student',
-          gradeLevel: 'SMA',
-          referralCode: 'SN-DIMA11',
-          referredBy: 'SN-BUNG26',
-          referralDiscountActive: true,
-          referralDiscountUsed: false,
-          purchasedIds: ['SN-101', 'SN-107'],
-          studyProgress: {
-            'SN-101': { progress: 75, completed: false, favorite: true, personalNote: 'Perlu ulang bagian persilangan pautan seks sebelum kuis.', updatedAt: '01 Des 2026' },
-            'SN-107': { progress: 35, completed: false, favorite: false, personalNote: 'Latihan silogisme & modus tollens sangat membantu.', updatedAt: '01 Des 2026' }
-          },
-          joinedAt: '14 Feb 2026',
-          isOnline: false,
-          lastSeen: '14 Feb 2026, 16.40',
           lastSeenMs: 0
         }
       ],
@@ -7064,10 +6974,6 @@
       if (typeof window.__SN_rebindCloud === 'function') window.__SN_rebindCloud();
     }
 
-    function quickStudentLogin() {
-      loginDirectlyWithUser('dimas.sma11@gmail.com');
-    }
-
     const LEGACY_LOGIN_ERRORS = ['auth/invalid-credential', 'auth/user-not-found', 'auth/invalid-login-credentials', 'auth/wrong-password', 'auth/invalid-email'];
 
     async function firebaseLoginWithMigration(email, password) {
@@ -7918,9 +7824,6 @@
       const rooms = (window.STUDY_ROOMS || []).filter((r) => !r.deleted && (state.roomClassFilter === 'ALL' || r.classLevel === state.roomClassFilter));
       const summaryEl = document.getElementById('studyRoomsStatsSummary');
       if (summaryEl) summaryEl.textContent = `${rooms.length} grup aktif tersedia`;
-
-      const avgEl = document.getElementById('studyRoomsAvgProgressText');
-      if (avgEl) avgEl.textContent = '68%';
 
       const mobile = isGroupMobile();
       if (!mobile && state.groupChatOpen) { state.groupChatOpen = false; state.groupInfoOpen = false; }
