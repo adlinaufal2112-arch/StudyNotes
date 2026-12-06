@@ -1241,7 +1241,7 @@
 
             <!-- Promo Code Bar -->
             <div class="pt-2.5 flex flex-wrap items-center gap-2.5 text-xs text-slate-500">
-              <span class="font-medium">PROMO START UTBK (Hemat 15%):</span>
+              <span class="font-medium">PROMO START UTBK (Hemat 15%, khusus produk kategori UTBK):</span>
               <button onclick="copyPromoCode()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-50/90 hover:bg-emerald-100 border border-emerald-200/90 text-brand-green font-display font-extrabold shadow-2xs cursor-pointer">
                 <span>UTBK2027</span>
                 <i data-lucide="copy" class="w-3.5 h-3.5"></i>
@@ -1696,6 +1696,15 @@
 
       <!-- Purchased Study Materials Grid -->
       <div id="dashboardMaterialsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-5"></div>
+
+      <!-- Riwayat Pesanan -->
+      <div id="studentOrderHistorySection" class="bg-white border border-brand-border rounded-3xl p-4 sm:p-5 space-y-3">
+        <div class="flex items-center gap-2">
+          <i data-lucide="receipt" class="w-4 h-4 text-brand-green"></i>
+          <h3 class="font-display font-extrabold text-sm sm:text-base text-brand-ink">Riwayat Pesanan</h3>
+        </div>
+        <div id="studentOrderHistoryList" class="space-y-2.5"></div>
+      </div>
     </section>
   </div>
 
@@ -2098,7 +2107,7 @@
           <span id="cartSubtotalText">Rp 0</span>
         </div>
         <div id="cartPromoRow" class="hidden flex justify-between text-brand-green font-semibold">
-          <span>PROMO START UTBK — UTBK2027 (15%)</span>
+          <span>PROMO START UTBK — UTBK2027 (15%, khusus produk UTBK)</span>
           <span id="cartPromoDiscountText">-Rp 0</span>
         </div>
         <div class="flex justify-between text-slate-500">
@@ -2334,6 +2343,24 @@
   <!-- ===================================================================== -->
   <!-- PREVIEW MODAL (INTIP ISI CATATAN)                                     -->
   <!-- ===================================================================== -->
+  <!-- Popup ajakan memberi ulasan setelah pembelian -->
+  <div id="reviewPromptModal" class="fixed inset-0 z-[65] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" role="dialog" aria-modal="true" aria-labelledby="reviewPromptTitle">
+    <div class="bg-white border border-brand-border rounded-3xl max-w-md w-full overflow-hidden shadow-2xl">
+      <div class="px-6 py-4 border-b border-brand-border bg-amber-50/70 flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0 text-lg">★</div>
+        <div class="min-w-0">
+          <h3 id="reviewPromptTitle" class="font-display font-extrabold text-base text-brand-ink">Bagaimana catatanmu?</h3>
+          <p id="reviewPromptOrderText" class="text-[11px] text-slate-500 truncate"></p>
+        </div>
+      </div>
+      <div class="p-5 space-y-3">
+        <p class="text-xs text-slate-600 leading-relaxed">Pembayaranmu berhasil. Bantu teman-teman lain dengan memberi ulasan untuk catatan yang baru kamu beli.</p>
+        <div id="reviewPromptList" class="space-y-2"></div>
+        <button type="button" onclick="closeReviewPrompt()" class="w-full py-2.5 rounded-2xl bg-brand-bg hover:bg-slate-100 border border-brand-border text-xs font-display font-bold text-slate-600 cursor-pointer">Nanti saja</button>
+      </div>
+    </div>
+  </div>
+
   <div id="previewModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
     <div class="bg-white border border-brand-border rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl">
       <div class="px-6 py-4 border-b border-brand-border flex items-center justify-between bg-brand-bg">
@@ -4184,7 +4211,7 @@
         return 'Kamu bisa menjadi Seller / Kreator StudyNotes dengan komisi 60% dari setiap penjualan! Klik tombol hijau "Pengajuan Seller" atau hubungi WhatsApp Admin di 082321668663 dengan mengirimkan contoh 1 catatan PDF buatanmu. Setelah diverifikasi Admin, menu "Dashboard Seller (60%)" akan aktif di profilmu.';
       }
       if (q.includes('promo') || q.includes('utbk2027') || q.includes('referral') || q.includes('diskon') || q.includes('5%')) {
-        return 'Ada 2 jenis potongan harga yang bisa kamu gunakan:\n• Kode Promo UTBK2027: diskon langsung 15% saat dimasukkan di kolom kode promo Keranjang.\n• Kode Referral Teman: diskon 5% untuk 1x pembelian pertama jika mendaftar menggunakan kode referral teman (contoh: SN-BUNG26). Kode referral pribadimu ada di menu profil kanan atas!';
+        return 'Ada 2 jenis potongan harga yang bisa kamu gunakan:\n• Kode Promo UTBK2027: diskon langsung 15% khusus produk kategori UTBK saat dimasukkan di kolom kode promo Keranjang.\n• Kode Referral Teman: diskon 5% untuk 1x pembelian pertama jika mendaftar menggunakan kode referral teman (contoh: SN-BUNG26). Kode referral pribadimu ada di menu profil kanan atas!';
       }
       if (q.includes('qris') || q.includes('bayar') || q.includes('gagal') || q.includes('kendala') || q.includes('error')) {
         return `Jika pembayaran QRIS sudah dilakukan namun modul belum muncul di Study Dashboard, silakan:\n1. Pastikan pembayaran di jendela Midtrans sudah berstatus berhasil (bukan hanya menunggu).\n2. Segarkan halaman atau cek menu "Pustaka PDF Saya".\n3. Tim Admin CS juga sudah menerima tiket bantuanmu (${sessionObj.ticketCode}) dan siap membantu langsung via tombol "Lanjut ke WA CS" di atas.`;
@@ -5883,20 +5910,30 @@
       }
     }
 
+    // Kode UTBK2027 hanya berlaku untuk produk kategori UTBK (level === 'UTBK').
+    function promoEligibleSubtotal(items) {
+      return (items || []).reduce((sum, it) => sum + (String(it && it.level) === 'UTBK' ? Number(it.price || 0) : 0), 0);
+    }
+
     function applyCartPromo() {
       const input = document.getElementById('cartPromoInput');
       const code = String(input?.value || '').trim().toUpperCase();
       if (code === 'UTBK2027') {
+        const cartItems = (state.cart || []).map((id) => (window.PRODUCTS || []).find((p) => String(p.id) === String(id))).filter(Boolean);
+        if (promoEligibleSubtotal(cartItems) <= 0) {
+          showToast('Kode UTBK2027 hanya berlaku untuk produk kategori UTBK. Tambahkan produk UTBK ke keranjang.');
+          return;
+        }
         state.promoCode = 'UTBK2027';
         persistStore();
         renderCartUI();
-        showToast('Kode promo UTBK2027 (Diskon 15%) berhasil diterapkan!');
+        showToast('Kode promo UTBK2027 (Diskon 15% untuk produk UTBK) berhasil diterapkan!');
       } else if (!code) {
         state.promoCode = '';
         persistStore();
         renderCartUI();
       } else {
-        showToast('Kode promo tidak valid. Gunakan UTBK2027 untuk diskon 15%.');
+        showToast('Kode promo tidak valid. Gunakan UTBK2027 untuk diskon 15% produk UTBK.');
       }
     }
 
@@ -6145,8 +6182,9 @@
       `).join('');
 
       const subtotal = items.reduce((sum, it) => sum + Number(it.price || 0), 0);
-      const promoActive = state.promoCode === 'UTBK2027';
-      const promoDiscount = promoActive ? Math.round(subtotal * 0.15) : 0;
+      const promoEligible = promoEligibleSubtotal(items);
+      const promoActive = state.promoCode === 'UTBK2027' && promoEligible > 0;
+      const promoDiscount = promoActive ? Math.round(promoEligible * 0.15) : 0;
 
       const activeUser = getActiveUserRecord();
       const refActive = Boolean(activeUser && activeUser.referralDiscountActive && !activeUser.referralDiscountUsed);
@@ -6233,7 +6271,7 @@
       if (items.length === 0) return null;
 
       const subtotal = items.reduce((sum, it) => sum + Number(it.price || 0), 0);
-      const promoDiscount = state.promoCode === 'UTBK2027' ? Math.round(subtotal * 0.15) : 0;
+      const promoDiscount = state.promoCode === 'UTBK2027' ? Math.round(promoEligibleSubtotal(items) * 0.15) : 0;
       const activeUser = getActiveUserRecord();
       const refActive = Boolean(activeUser && activeUser.referralDiscountActive && !activeUser.referralDiscountUsed);
       const refDiscount = refActive ? Math.round((subtotal - promoDiscount) * 0.05) : 0;
@@ -6382,6 +6420,14 @@
         });
       }
 
+      // Riwayat pesanan lokal (cadangan bila data pesanan server belum terbaca) + ajakan ulasan
+      let isNewOrder = true;
+      if (activeUser) {
+        if (!Array.isArray(activeUser.orderHistory)) activeUser.orderHistory = [];
+        if (activeUser.orderHistory.some((h) => h.id === orderBatchId)) isNewOrder = false;
+        else activeUser.orderHistory.unshift({ id: orderBatchId, productIds: items.map((it) => it.id), method: methodLabel, ms: Date.now() });
+      }
+
       state.cart = [];
       state.promoCode = '';
       persistStore();
@@ -6432,6 +6478,11 @@
           setTimeout(() => downloadWatermarkedPdf(it.id), 350 * (idx + 1));
         });
       }
+      // Ajak buyer mengulas: pop-up muncul setelah layar sukses ditutup + push notifikasi pengingat
+      if (isNewOrder) {
+        window.__SN_pendingReviewPrompt = { items: items.map((it) => ({ id: it.id, title: it.title })), orderId: orderBatchId };
+        try { if (window.SNNotify) window.SNNotify.notifyEvent('review_reminder', { orderId: orderBatchId }); } catch (e) {}
+      }
       if (window.lucide) lucide.createIcons();
     }
 
@@ -6443,6 +6494,11 @@
       }
       if (goToDashboard) {
         navigateToPage('dashboard');
+      }
+      const pendingReview = window.__SN_pendingReviewPrompt;
+      if (pendingReview) {
+        window.__SN_pendingReviewPrompt = null;
+        setTimeout(() => openReviewPrompt(pendingReview.items, pendingReview.orderId), 450);
       }
     }
 
@@ -8104,6 +8160,139 @@
     }
 
     function renderStudyDashboard() {
+      renderStudyDashboardCore();
+      try { renderStudentOrderHistory(); } catch (e) { console.warn('Riwayat pesanan:', e); }
+    }
+
+
+    // =========================================================================
+    // RIWAYAT PESANAN (STUDENT) + AJAKAN ULASAN SETELAH PEMBELIAN
+    // =========================================================================
+    function getStudentOrders() {
+      const user = getActiveUserRecord();
+      if (!user) return [];
+      const me = String(user.email || '').toLowerCase();
+      const map = new Map();
+      const ensure = (id) => {
+        if (!map.has(id)) map.set(id, { id, ms: 0, timeText: '', method: '', total: 0, status: 'paid', products: new Map() });
+        return map.get(id);
+      };
+      (window.ORDERS || []).forEach((o) => {
+        if (String(o.buyerEmail || o.userEmail || '').toLowerCase() !== me) return;
+        const id = String(o.orderId || o.midtransOrderId || o.id || '');
+        if (!id) return;
+        const rec = ensure(id);
+        const ms = typeof orderTimeMs === 'function' ? orderTimeMs(o) : 0;
+        if (ms && (!rec.ms || ms < rec.ms)) rec.ms = ms;
+        rec.method = rec.method || o.paymentType || o.paymentMethod || o.method || '';
+        rec.status = String(o.status || o.transactionStatus || rec.status || 'paid').toLowerCase();
+        const pid = String(o.productId || '');
+        const prod = (window.PRODUCTS || []).find((p) => String(p.id) === pid);
+        rec.products.set(pid || id, { id: pid, title: o.productTitle || o.title || (prod && prod.title) || pid || 'Catatan StudyNotes', price: Number(o.price ?? o.amount ?? o.productPrice ?? (prod && prod.price) ?? 0) || 0 });
+      });
+      (Array.isArray(user.orderHistory) ? user.orderHistory : []).forEach((h) => {
+        const id = String(h.id || '');
+        if (!id) return;
+        const rec = ensure(id);
+        if (h.ms && (!rec.ms || h.ms < rec.ms)) rec.ms = h.ms;
+        rec.method = rec.method || h.method || '';
+        (h.productIds || []).forEach((pid) => {
+          if (rec.products.has(String(pid))) return;
+          const prod = (window.PRODUCTS || []).find((p) => String(p.id) === String(pid));
+          rec.products.set(String(pid), { id: String(pid), title: (prod && prod.title) || String(pid), price: Number((prod && prod.price) || 0) });
+        });
+      });
+      return Array.from(map.values()).map((r) => {
+        const products = Array.from(r.products.values());
+        return Object.assign(r, { products, total: products.reduce((s, p) => s + p.price, 0) });
+      }).sort((a, b) => b.ms - a.ms);
+    }
+
+    function hasReviewedProduct(productId) {
+      const user = getActiveUserRecord();
+      if (!user) return false;
+      const me = String(user.email || '').toLowerCase();
+      return (window.REVIEWS || []).some((r) => String(r.productId) === String(productId) && String(r.buyerEmail || '').toLowerCase() === me);
+    }
+
+    function renderStudentOrderHistory() {
+      const list = document.getElementById('studentOrderHistoryList');
+      if (!list) return;
+      const orders = getStudentOrders();
+      if (orders.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-400 py-3 text-center">Belum ada pesanan. Pesanan yang sudah dibayar akan muncul di sini beserta ID pesanannya.</p>';
+        return;
+      }
+      list.innerHTML = orders.map((o) => {
+        const when = o.ms ? new Date(o.ms).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
+        const paid = o.status === 'paid' || o.status === 'settlement' || o.status === 'capture' || !o.status;
+        const items = o.products.map((p) => {
+          const reviewed = p.id && hasReviewedProduct(p.id);
+          const btn = !p.id ? '' : reviewed
+            ? '<span class="text-[10px] font-display font-bold text-slate-400 shrink-0">Sudah diulas</span>'
+            : `<button type="button" onclick="goToReviewForProduct('${escapeHtml(p.id)}')" class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 font-display font-bold text-[10px] cursor-pointer">★ Beri Ulasan</button>`;
+          return `<div class="flex items-center justify-between gap-2 text-xs"><span class="text-brand-ink font-medium min-w-0 truncate">${escapeHtml(p.title)}</span>${btn}</div>`;
+        }).join('');
+        return `
+          <div class="p-3.5 rounded-2xl bg-brand-bg border border-brand-border space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <span class="text-[10px] font-semibold text-slate-400 block">ID Pesanan</span>
+                <button type="button" onclick="copyOrderId('${escapeHtml(o.id)}')" title="Salin ID pesanan" class="font-display font-extrabold text-xs text-brand-ink hover:text-brand-green cursor-pointer break-all text-left">${escapeHtml(o.id)}</button>
+              </div>
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-display font-extrabold ${paid ? 'bg-emerald-100 text-brand-green' : 'bg-amber-100 text-amber-700'}">${paid ? 'Lunas' : escapeHtml(o.status)}</span>
+            </div>
+            <div class="space-y-1.5">${items}</div>
+            <div class="flex flex-wrap items-center justify-between gap-1 pt-1.5 border-t border-brand-border text-[11px] text-slate-500">
+              <span>${escapeHtml(when)}${o.method ? ' • ' + escapeHtml(o.method) : ''}</span>
+              ${o.total > 0 ? `<span class="font-display font-bold text-brand-ink">${formatRupiah(o.total)}</span>` : ''}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function copyOrderId(id) {
+      try { copyTextToClipboardSafe(String(id)); } catch (e) {}
+      showToast('ID pesanan disalin: ' + id);
+    }
+
+    function openReviewPrompt(items, orderId) {
+      const pending = (items || []).filter((it) => it && !hasReviewedProduct(it.id));
+      if (pending.length === 0) return;
+      const modal = document.getElementById('reviewPromptModal');
+      const listEl = document.getElementById('reviewPromptList');
+      if (!modal || !listEl) return;
+      const t = document.getElementById('reviewPromptOrderText');
+      if (t) t.textContent = orderId ? 'Pesanan ' + orderId : '';
+      listEl.innerHTML = pending.map((it) => `
+        <div class="flex items-center justify-between gap-2 p-3 rounded-2xl bg-brand-bg border border-brand-border">
+          <span class="text-xs font-display font-bold text-brand-ink min-w-0 truncate">${escapeHtml(it.title)}</span>
+          <button type="button" onclick="goToReviewForProduct('${escapeHtml(it.id)}')" class="shrink-0 px-3 py-1.5 rounded-xl bg-brand-green hover:bg-brand-greenHover text-white font-display font-extrabold text-[11px] cursor-pointer">Tulis Ulasan</button>
+        </div>`).join('');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeReviewPrompt() {
+      const modal = document.getElementById('reviewPromptModal');
+      if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+    }
+
+    // Masuk ke halaman ulasan: membuka detail produk dan menggulir ke formulir ulasan.
+    function goToReviewForProduct(productId) {
+      closeReviewPrompt();
+      openPreviewModal(productId);
+      setTimeout(() => {
+        const box = document.getElementById('previewReviewFormBox');
+        if (box && !box.classList.contains('hidden')) {
+          box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          const input = document.getElementById('reviewCommentInput');
+          if (input) { try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); } }
+        }
+      }, 350);
+    }
+
+    function renderStudyDashboardCore() {
       const grid = document.getElementById('dashboardMaterialsGrid');
       if (!grid) return;
 
