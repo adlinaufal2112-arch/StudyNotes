@@ -7050,6 +7050,7 @@
       window.updateShortcutCounters();
       recordActivityLog(getCurrentActorInfo(), 'Masuk Akun (1-Klik)', `Login ke akun ${user.email}`, 'AUTH');
       showToast(`Selamat datang kembali, ${user.name}!`);
+      try { if (window.SNGuide) window.SNGuide.afterLogin(); } catch (e) {}
       if (typeof window.__SN_rebindCloud === 'function') window.__SN_rebindCloud();
     }
 
@@ -8649,11 +8650,13 @@
         if (!loggedIn()) { showToast('Masuk dulu untuk mengaktifkan notifikasi.'); return; }
         if (isIOS && !isStandalone()) {
           showToast('Di iPhone/iPad: ketuk Bagikan → "Tambahkan ke Layar Utama", lalu buka StudyNotes dari ikon itu dan aktifkan lagi.');
+          try { if (window.SNGuide) window.SNGuide.open('ios'); } catch (e) {}
           return;
         }
         if (Notification.permission === 'denied') {
           showToast('Notifikasi diblokir. Buka pengaturan situs di browser dan izinkan notifikasi.');
           renderButtons();
+          try { if (window.SNGuide) window.SNGuide.open(isIOS ? 'ios' : 'android', 'last'); } catch (e) {}
           return;
         }
         let perm = Notification.permission;
@@ -8725,6 +8728,331 @@
       setInterval(() => { renderTabBadge(); tryPendingOpen(); }, 4000);
 
       return { scan, renderTabBadge, renderButtons, unreadInfo, toggleSound, enable, syncSubscription, beforeLogout, notifyPeers, notifyEvent, maybePrompt, openCtx, playSound };
+    })();
+
+    // =========================================================================
+    // TUTORIAL BERGAMBAR: CARA MENERIMA NOTIFIKASI (iPhone & Android, hanya di HP)
+    // Muncul setelah masuk/daftar. Selesai dibaca = tidak muncul lagi di perangkat ini.
+    // =========================================================================
+    var SNGuide = window.SNGuide = (function () {
+      const KEY = 'sn_guide_notif_v1';
+      const ua = navigator.userAgent || '';
+      const isIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isStandalone = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+      const isMobile = () => isIOS || /android|mobile/i.test(ua) || (window.matchMedia && window.matchMedia('(max-width: 639px)').matches);
+      const HOST = 'studynotesv1.vercel.app';
+
+      function loadSeen() { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
+      function markSeen() {
+        try {
+          const em = String((state.currentUser && state.currentUser.email) || '').toLowerCase();
+          if (!em) return;
+          const m = loadSeen(); m[em] = 1;
+          localStorage.setItem(KEY, JSON.stringify(m));
+        } catch (e) {}
+      }
+
+      // ---------- Gambar ilustrasi (SVG inline, tanpa file gambar) ----------
+      const F = 'Plus Jakarta Sans,Inter,sans-serif';
+      const t = (x, y, size, txt, fill, weight, anchor) =>
+        '<text x="' + x + '" y="' + y + '" font-size="' + size + '" font-weight="' + (weight || 600) + '" fill="' + (fill || '#0F172A') + '"' +
+        (anchor ? ' text-anchor="' + anchor + '"' : '') + ' font-family="' + F + '">' + txt + '</text>';
+      const ring = (x, y, w, h, r) => '<rect class="sng-pulse" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + r + '" fill="rgba(21,128,61,.16)" stroke="#15803D" stroke-width="2.5"/>';
+      const circ = (cx, cy, r) => '<circle class="sng-pulse" cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="rgba(21,128,61,.16)" stroke="#15803D" stroke-width="2.5"/>';
+      const bubble = (cx, y, w, txt, up) =>
+        '<rect x="' + (cx - w / 2) + '" y="' + y + '" width="' + w + '" height="20" rx="10" fill="#0F172A"/>' +
+        t(cx, y + 13.5, 9, txt, '#fff', 700, 'middle') +
+        (up ? '<path d="M' + (cx - 6) + ' ' + y + ' l6 -7 l6 7 z" fill="#0F172A"/>' : '<path d="M' + (cx - 6) + ' ' + (y + 20) + ' l6 7 l6 -7 z" fill="#0F172A"/>');
+      const dim = (x, y, w, h) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="rgba(15,23,42,.5)"/>';
+
+      function phone(body, cutout) {
+        const top = cutout === 'dot' ? '<circle cx="130" cy="15" r="3.2" fill="#0F172A"/>' : '<rect x="108" y="12" width="44" height="8" rx="4" fill="#0F172A"/>';
+        return '<svg viewBox="0 0 260 210" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">' +
+          '<defs><clipPath id="sngClip"><rect x="48" y="9" width="164" height="192" rx="19"/></clipPath></defs>' +
+          '<rect x="45" y="6" width="170" height="198" rx="22" fill="#0F172A"/>' +
+          '<g clip-path="url(#sngClip)"><rect x="48" y="9" width="164" height="192" fill="#fff"/>' + body + '</g>' + top + '</svg>';
+      }
+      const appHeader = (title) => '<rect x="48" y="9" width="164" height="38" fill="#15803D"/>' + t(60, 38, 11, title, '#fff', 800);
+      const cards = (y0) => [0, 1].map((i) =>
+        '<rect x="58" y="' + (y0 + i * 44) + '" width="144" height="36" rx="8" fill="#F1F5F9"/>' +
+        '<rect x="66" y="' + (y0 + 8 + i * 44) + '" width="70" height="6" rx="3" fill="#CBD5E1"/>' +
+        '<rect x="66" y="' + (y0 + 20 + i * 44) + '" width="104" height="5" rx="2.5" fill="#E2E8F0"/>').join('');
+      const chatRows = (y0) => [0, 1, 2].map((i) =>
+        '<circle cx="66" cy="' + (y0 + i * 34) + '" r="10" fill="#CBD5E1"/>' +
+        '<rect x="82" y="' + (y0 - 8 + i * 34) + '" width="64" height="6" rx="3" fill="#94A3B8"/>' +
+        '<rect x="82" y="' + (y0 + 3 + i * 34) + '" width="108" height="5" rx="2.5" fill="#E2E8F0"/>').join('');
+      const notifPill = (x, w, cx) => '<rect x="' + x + '" y="26" width="' + w + '" height="18" rx="9" fill="#FACC15"/>' + t(cx, 38, 7.2, 'Aktifkan notifikasi', '#422006', 800, 'middle');
+      const addrBar = () =>
+        '<rect x="48" y="9" width="164" height="46" fill="#F1F5F9"/>' +
+        '<rect x="54" y="28" width="152" height="20" rx="10" fill="#fff" stroke="#E2E8F0"/>' +
+        '<rect x="62" y="36" width="7" height="6" rx="1.5" fill="#475569"/><path d="M63.5 36 v-2.2 a2 2 0 0 1 4 0 V36" fill="none" stroke="#475569" stroke-width="1.3"/>' +
+        t(75, 41.5, 7.5, HOST, '#0F172A', 600);
+
+      const ART = {
+        ios1: () => phone(
+          appHeader('StudyNotes') + cards(58) +
+          '<rect x="54" y="158" width="152" height="36" rx="14" fill="#F1F5F9" stroke="#E2E8F0"/>' +
+          '<path d="M75 170 l-6 6 l6 6" fill="none" stroke="#0F172A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<path d="M98 170 l6 6 l-6 6" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+          circ(130, 176, 17) +
+          '<rect x="124.5" y="175" width="11" height="9" rx="2" fill="none" stroke="#0F172A" stroke-width="1.7"/>' +
+          '<path d="M130 179 V166 M126 170 l4 -4 l4 4" fill="none" stroke="#0F172A" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<rect x="153" y="170" width="12" height="12" rx="1.5" fill="none" stroke="#0F172A" stroke-width="1.6"/><path d="M159 170 v12" stroke="#0F172A" stroke-width="1.6"/>' +
+          '<rect x="182" y="171" width="10" height="10" rx="2" fill="none" stroke="#0F172A" stroke-width="1.6"/><rect x="185" y="168" width="10" height="10" rx="2" fill="#F1F5F9" stroke="#0F172A" stroke-width="1.6"/>' +
+          bubble(130, 122, 88, 'Ketuk Bagikan', false)
+        ),
+        ios2: () => phone(
+          appHeader('StudyNotes') + cards(58) + dim(48, 9, 164, 76) +
+          '<rect x="48" y="84" width="164" height="130" rx="14" fill="#fff"/><rect x="120" y="90" width="20" height="3" rx="1.5" fill="#CBD5E1"/>' +
+          '<rect x="56" y="100" width="148" height="26" rx="8" fill="#F8FAFC"/>' + t(64, 117, 8.5, 'Salin', '#0F172A', 600) +
+          '<rect x="184" y="106" width="9" height="11" rx="2" fill="none" stroke="#64748B" stroke-width="1.5"/><rect x="188" y="110" width="9" height="11" rx="2" fill="#F8FAFC" stroke="#64748B" stroke-width="1.5"/>' +
+          ring(56, 130, 148, 28, 8) + t(64, 148, 8.2, 'Tambahkan ke Layar Utama', '#14532D', 800) +
+          '<rect x="184" y="137" width="13" height="13" rx="3" fill="none" stroke="#14532D" stroke-width="1.7"/><path d="M190.5 140 v7 M187 143.5 h7" stroke="#14532D" stroke-width="1.7" stroke-linecap="round"/>' +
+          '<rect x="56" y="162" width="148" height="26" rx="8" fill="#F8FAFC"/>' + t(64, 179, 8.5, 'Tambah ke Favorit', '#0F172A', 600)
+        ),
+        ios3: () => phone(
+          appHeader('StudyNotes') + cards(58) + dim(48, 9, 164, 52) +
+          '<rect x="48" y="60" width="164" height="160" rx="14" fill="#F2F2F7"/>' +
+          t(60, 83, 8.5, 'Batal', '#0A84FF', 500) + ring(160, 68, 48, 20, 10) + t(184, 82, 8.5, 'Tambah', '#0A84FF', 800, 'middle') +
+          '<rect x="56" y="98" width="148" height="54" rx="10" fill="#fff"/>' +
+          '<rect x="64" y="106" width="34" height="34" rx="8" fill="#15803D"/>' + t(81, 128, 11, 'SN', '#fff', 800, 'middle') +
+          t(106, 118, 9, 'StudyNotes', '#0F172A', 700) + t(106, 130, 6.5, HOST, '#64748B', 500) +
+          '<rect x="60" y="164" width="130" height="5" rx="2.5" fill="#D1D5DB"/><rect x="60" y="174" width="96" height="5" rx="2.5" fill="#D1D5DB"/>'
+        ),
+        ios4: () => {
+          const cols = ['#FDE68A', '#BAE6FD', '#FBCFE8', '#DDD6FE', '#BBF7D0', '#FED7AA', '#E2E8F0', '#FECACA'];
+          let icons = '';
+          [58, 96].forEach((cy, r) => [75, 112, 148, 185].forEach((cx, c) => {
+            if (r === 1 && c === 1) return;
+            icons += '<rect x="' + (cx - 15) + '" y="' + (cy - 15) + '" width="30" height="30" rx="8" fill="' + cols[(r * 4 + c) % cols.length] + '"/>' +
+              '<rect x="' + (cx - 10) + '" y="' + (cy + 20) + '" width="20" height="3" rx="1.5" fill="rgba(15,23,42,.25)"/>';
+          }));
+          const dock = [0, 1, 2, 3].map((i) => '<rect x="' + (66 + i * 36) + '" y="171" width="20" height="20" rx="6" fill="' + cols[(i + 3) % cols.length] + '"/>').join('');
+          return phone(
+            '<rect x="48" y="9" width="164" height="192" fill="#DBEAFE"/><rect x="48" y="100" width="164" height="101" fill="#E0F2FE"/>' + icons +
+            '<rect x="56" y="166" width="148" height="30" rx="14" fill="rgba(255,255,255,.6)"/>' + dock +
+            ring(90, 74, 44, 54, 12) +
+            '<rect x="97" y="81" width="30" height="30" rx="8" fill="#15803D"/>' + t(112, 101, 11, 'SN', '#fff', 800, 'middle') + t(112, 121, 6.5, 'StudyNotes', '#0F172A', 800, 'middle') +
+            bubble(112, 140, 92, 'Buka dari sini', true)
+          );
+        },
+        ios5: () => phone(
+          appHeader('Chat') + notifPill(112, 92, 158) + chatRows(70) + dim(48, 9, 164, 192) +
+          '<rect x="71" y="68" width="118" height="96" rx="13" fill="#F2F2F7"/>' +
+          t(130, 87, 8.5, '“StudyNotes” Ingin', '#0F172A', 800, 'middle') + t(130, 98, 8.5, 'Mengirimi Anda', '#0F172A', 800, 'middle') + t(130, 109, 8.5, 'Notifikasi', '#0F172A', 800, 'middle') +
+          '<path d="M71 125 H189 M130 125 V164" stroke="#C7C7CC" stroke-width="0.8"/>' +
+          ring(133, 128, 54, 33, 9) + t(100, 148, 7.4, 'Jangan Izinkan', '#0A84FF', 500, 'middle') + t(160, 148, 8.5, 'Izinkan', '#0A84FF', 800, 'middle')
+        ),
+        and1: () => phone(
+          addrBar() +
+          t(130, 84, 10.5, 'Masuk Akun', '#0F172A', 800, 'middle') +
+          '<rect x="64" y="94" width="132" height="22" rx="7" fill="#fff" stroke="#CBD5E1"/>' + t(72, 108, 7.5, 'email@kamu.com', '#94A3B8', 500) +
+          '<rect x="64" y="122" width="132" height="22" rx="7" fill="#fff" stroke="#CBD5E1"/>' + t(72, 136, 9, '••••••••', '#94A3B8', 500) +
+          ring(60, 150, 140, 32, 10) + '<rect x="64" y="154" width="132" height="24" rx="8" fill="#15803D"/>' + t(130, 170, 9.5, 'Masuk', '#fff', 800, 'middle'), 'dot'
+        ),
+        and2: () => phone(
+          appHeader('Chat') + ring(108, 23, 100, 24, 12) + notifPill(114, 88, 158) + bubble(158, 54, 100, 'Ketuk tombol ini', true) + chatRows(92) +
+          '<rect x="48" y="165" width="164" height="36" fill="#fff"/><path d="M48 165 H212" stroke="#E2E8F0"/>' +
+          '<rect x="112" y="170" width="36" height="26" rx="13" fill="#DCFCE7"/>' + t(130, 187, 7.5, 'Chat', '#15803D', 800, 'middle') + '<circle cx="144" cy="176" r="4" fill="#DC2626"/>' +
+          t(78, 187, 7.5, 'Beranda', '#64748B', 600, 'middle') + t(184, 187, 7.5, 'Profil', '#64748B', 600, 'middle'), 'dot'
+        ),
+        and3: () => phone(
+          appHeader('Chat') + notifPill(114, 88, 158) + chatRows(70) + dim(48, 9, 164, 192) +
+          '<rect x="60" y="62" width="140" height="106" rx="16" fill="#fff"/>' +
+          t(72, 84, 7.5, HOST, '#64748B', 600) + t(72, 100, 9.5, 'ingin menampilkan', '#0F172A', 800) + t(72, 112, 9.5, 'notifikasi', '#0F172A', 800) +
+          '<rect x="68" y="130" width="58" height="26" rx="13" fill="#fff" stroke="#CBD5E1"/>' + t(97, 146.5, 7.2, 'Jangan izinkan', '#475569', 700, 'middle') +
+          ring(130, 127, 64, 32, 14) + '<rect x="134" y="130" width="56" height="26" rx="13" fill="#1A73E8"/>' + t(162, 146.5, 8.5, 'Izinkan', '#fff', 800, 'middle'), 'dot'
+        ),
+        and4: () => phone(
+          addrBar() + cards(66) + dim(48, 55, 164, 146) + ring(56, 31, 18, 14, 7) +
+          '<rect x="54" y="60" width="152" height="112" rx="12" fill="#fff" stroke="#E2E8F0"/>' +
+          t(64, 78, 7.8, HOST, '#0F172A', 800) + t(64, 89, 6.5, 'Koneksi aman', '#64748B', 500) + '<path d="M54 97 H206" stroke="#E2E8F0"/>' +
+          t(64, 120, 8.5, 'Notifikasi', '#0F172A', 700) + ring(160, 106, 48, 28, 14) +
+          '<rect x="168" y="112" width="30" height="16" rx="8" fill="#15803D"/><circle cx="190" cy="120" r="6" fill="#fff"/>' +
+          t(64, 150, 8.5, 'Lokasi', '#64748B', 600) + '<rect x="168" y="142" width="30" height="16" rx="8" fill="#CBD5E1"/><circle cx="176" cy="150" r="6" fill="#fff"/>', 'dot'
+        )
+      };
+
+      const STEPS = {
+        ios: [
+          { t: 'Buka di Safari, ketuk Bagikan', d: 'Buka ' + HOST + ' di Safari. Ketuk ikon Bagikan di bar bawah, yaitu kotak dengan panah ke atas.', art: 'ios1' },
+          { t: 'Pilih Tambahkan ke Layar Utama', d: 'Geser daftar menu ke atas kalau pilihannya belum terlihat, lalu ketuk Tambahkan ke Layar Utama.', art: 'ios2' },
+          { t: 'Ketuk Tambah', d: 'Biarkan namanya StudyNotes, lalu ketuk Tambah di pojok kanan atas.', art: 'ios3' },
+          { t: 'Buka dari ikon di Layar Utama', d: 'Tutup Safari, lalu buka StudyNotes lewat ikon barunya dan masuk ke akunmu. Di iPhone, notifikasi hanya bisa aktif dari ikon ini.', art: 'ios4' },
+          { t: 'Aktifkan notifikasi, lalu ketuk Izinkan', d: 'Buka tab Chat, ketuk Aktifkan notifikasi, lalu pilih Izinkan. Kalau salah pilih, buka Pengaturan → Notifikasi → StudyNotes.', art: 'ios5', tip: 'Matikan Mode Daya Rendah agar notifikasi tidak tertunda.' }
+        ],
+        android: [
+          { t: 'Buka di Chrome dan masuk', d: 'Buka ' + HOST + ' di Chrome, lalu masuk ke akunmu. Jangan pakai tab Penyamaran.', art: 'and1' },
+          { t: 'Buka tab Chat, ketuk Aktifkan notifikasi', d: 'Tombol kuning ada di bagian atas halaman Chat.', art: 'and2' },
+          { t: 'Ketuk Izinkan', d: 'Saat Chrome bertanya, pilih Izinkan. Setelah itu pesan dan pesanan masuk walau StudyNotes ditutup.', art: 'and3' },
+          { t: 'Kalau terblokir, izinkan manual', d: 'Ketuk ikon gembok di samping alamat, buka Izin → Notifikasi, lalu nyalakan. Muat ulang halaman dan ketuk Aktifkan notifikasi lagi.', art: 'and4', tip: 'Matikan Penghemat Baterai yang ketat agar notifikasi tidak tertunda.' }
+        ]
+      };
+      const NOTE = { ios: 'Butuh iOS 16.4 atau lebih baru.', android: 'Pakai Chrome versi terbaru.' };
+
+      // ---------- Tampilan ----------
+      let root = null, cur = { p: isIOS ? 'ios' : 'android', i: 0 }, lastFocus = null, touchX = null;
+
+      function injectCss() {
+        if (document.getElementById('sngCss')) return;
+        const s = document.createElement('style');
+        s.id = 'sngCss';
+        s.textContent =
+          '.sng-ov{position:fixed;inset:0;z-index:90;display:none;align-items:flex-end;justify-content:center;background:rgba(15,23,42,.62);font-family:"Plus Jakarta Sans",Inter,sans-serif}' +
+          '.sng-ov.on{display:flex}' +
+          '.sng-sheet{width:100%;max-width:480px;max-height:94vh;max-height:94dvh;overflow-y:auto;background:#fff;color:#0F172A;border-radius:24px 24px 0 0;padding:18px 18px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(15,23,42,.3)}' +
+          '.sng-head{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}' +
+          '.sng-h1{font-size:17px;font-weight:800;line-height:1.25}' +
+          '.sng-sub{font-size:12.5px;color:#475569;margin-top:3px;line-height:1.45}' +
+          '.sng-x{flex:none;width:36px;height:36px;border-radius:12px;border:1px solid #E2E8F0;background:#fff;color:#475569;font-size:20px;line-height:1;cursor:pointer}' +
+          '.sng-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:14px;padding:4px;border-radius:14px;background:#F1F5F9}' +
+          '.sng-tab{border:0;border-radius:11px;padding:9px 6px;font:800 13px "Plus Jakarta Sans",Inter,sans-serif;color:#475569;background:transparent;cursor:pointer}' +
+          '.sng-tab[aria-selected="true"]{background:#15803D;color:#fff}' +
+          '.sng-note{font-size:11.5px;color:#64748B;margin-top:8px}' +
+          '.sng-stage{margin-top:12px;border-radius:18px;background:#E8F3EC;padding:10px 0 4px;touch-action:pan-y}' +
+          '.sng-stage svg{display:block;width:100%;max-width:300px;height:auto;margin:0 auto}' +
+          '.sng-dots{display:flex;justify-content:center;gap:6px;margin-top:12px}' +
+          '.sng-dot{width:7px;height:7px;border-radius:99px;background:#CBD5E1}' +
+          '.sng-dot.on{width:20px;background:#15803D}' +
+          '.sng-step{font-size:11.5px;font-weight:700;color:#15803D;margin-top:12px}' +
+          '.sng-t{font-size:16px;font-weight:800;line-height:1.3;margin-top:3px}' +
+          '.sng-d{font-size:13.5px;line-height:1.6;color:#334155;margin-top:6px;max-width:60ch}' +
+          '.sng-tip{font-size:12.5px;line-height:1.5;color:#713F12;background:#FEF9C3;border-radius:12px;padding:9px 12px;margin-top:10px}' +
+          '.sng-foot{display:flex;gap:10px;margin-top:16px}' +
+          '.sng-btn{flex:1;border-radius:14px;padding:13px 10px;font:800 14px "Plus Jakarta Sans",Inter,sans-serif;cursor:pointer;border:1px solid #E2E8F0;background:#fff;color:#0F172A}' +
+          '.sng-btn.main{background:#15803D;border-color:#15803D;color:#fff}' +
+          '.sng-btn[disabled]{opacity:.4;cursor:default}' +
+          '.sng-now{display:none;width:100%;margin-top:10px;border-radius:14px;padding:12px;font:800 13.5px "Plus Jakarta Sans",Inter,sans-serif;background:#FACC15;border:0;color:#422006;cursor:pointer}' +
+          '.sng-now.on{display:block}' +
+          '.sng-later{display:block;width:100%;margin-top:6px;padding:10px;border:0;background:none;font:600 12.5px "Plus Jakarta Sans",Inter,sans-serif;color:#64748B;cursor:pointer;text-decoration:underline}' +
+          '.sng-pulse{animation:sngPulse 1.4s ease-in-out infinite}' +
+          '@keyframes sngPulse{0%,100%{stroke-opacity:1;fill-opacity:1}50%{stroke-opacity:.45;fill-opacity:.4}}' +
+          '@media (prefers-reduced-motion:reduce){.sng-pulse{animation:none}}' +
+          '.sng-sheet button:focus-visible{outline:3px solid #15803D;outline-offset:2px}' +
+          'html.dark .sng-sheet{background:#0F172A;color:#E2E8F0}' +
+          'html.dark .sng-sub,html.dark .sng-d,html.dark .sng-note{color:#94A3B8}' +
+          'html.dark .sng-x,html.dark .sng-btn{background:#1E293B;border-color:#334155;color:#E2E8F0}' +
+          'html.dark .sng-btn.main{background:#15803D;border-color:#15803D;color:#fff}' +
+          'html.dark .sng-tabs{background:#1E293B}html.dark .sng-tab{color:#94A3B8}html.dark .sng-tab[aria-selected="true"]{color:#fff}' +
+          'html.dark .sng-step{color:#4ADE80}html.dark .sng-dot{background:#334155}html.dark .sng-dot.on{background:#4ADE80}';
+        document.head.appendChild(s);
+      }
+
+      function ensure() {
+        if (root) return root;
+        injectCss();
+        root = document.createElement('div');
+        root.className = 'sng-ov';
+        root.setAttribute('role', 'dialog');
+        root.setAttribute('aria-modal', 'true');
+        root.setAttribute('aria-labelledby', 'sngH1');
+        root.innerHTML =
+          '<div class="sng-sheet" tabindex="-1">' +
+          '<div class="sng-head"><div><div class="sng-h1" id="sngH1">Aktifkan notifikasi di HP</div>' +
+          '<div class="sng-sub">Supaya pesan, pesanan, dan balasan masuk walau StudyNotes ditutup.</div></div>' +
+          '<button type="button" class="sng-x" data-a="close" aria-label="Tutup tutorial">×</button></div>' +
+          '<div class="sng-tabs" role="tablist" aria-label="Jenis HP">' +
+          '<button type="button" class="sng-tab" role="tab" data-p="ios">iPhone</button>' +
+          '<button type="button" class="sng-tab" role="tab" data-p="android">Android</button></div>' +
+          '<div class="sng-note" data-note></div>' +
+          '<div class="sng-stage" data-stage></div>' +
+          '<div class="sng-dots" data-dots></div>' +
+          '<div class="sng-step" data-step></div><div class="sng-t" data-t></div><div class="sng-d" data-d></div>' +
+          '<div class="sng-tip" data-tip hidden></div>' +
+          '<div class="sng-foot"><button type="button" class="sng-btn" data-a="prev">Kembali</button>' +
+          '<button type="button" class="sng-btn main" data-a="next">Lanjut</button></div>' +
+          '<button type="button" class="sng-now" data-a="now">Aktifkan notifikasi sekarang</button>' +
+          '<button type="button" class="sng-later" data-a="close">Nanti saja</button></div>';
+        root.addEventListener('click', (e) => {
+          if (e.target === root) { close(false); return; }
+          const b = e.target.closest ? e.target.closest('[data-a],[data-p]') : null;
+          if (!b) return;
+          if (b.dataset.p) { cur.p = b.dataset.p; cur.i = 0; render(); return; }
+          const a = b.dataset.a;
+          if (a === 'close') close(false);
+          else if (a === 'prev') go(-1);
+          else if (a === 'next') go(1);
+          else if (a === 'now') { markSeen(); close(true); try { SNNotify.enable(); } catch (x) {} }
+        });
+        const stage = root.querySelector('[data-stage]');
+        stage.addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+        stage.addEventListener('touchend', (e) => {
+          if (touchX == null) return;
+          const dx = e.changedTouches[0].clientX - touchX;
+          touchX = null;
+          if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1);
+        }, { passive: true });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && root && root.classList.contains('on')) close(false); });
+        document.body.appendChild(root);
+        return root;
+      }
+
+      function go(d) {
+        const n = STEPS[cur.p].length;
+        const nx = cur.i + d;
+        if (nx < 0) return;
+        if (nx >= n) { markSeen(); close(true); return; }
+        cur.i = nx;
+        render();
+      }
+
+      function render() {
+        const steps = STEPS[cur.p];
+        const s = steps[cur.i];
+        const last = cur.i === steps.length - 1;
+        const q = (k) => root.querySelector(k);
+        root.querySelectorAll('.sng-tab').forEach((b) => b.setAttribute('aria-selected', b.dataset.p === cur.p ? 'true' : 'false'));
+        q('[data-note]').textContent = NOTE[cur.p];
+        q('[data-stage]').innerHTML = ART[s.art]();
+        q('[data-dots]').innerHTML = steps.map((_, i) => '<span class="sng-dot' + (i === cur.i ? ' on' : '') + '"></span>').join('');
+        q('[data-step]').textContent = 'Langkah ' + (cur.i + 1) + ' dari ' + steps.length;
+        q('[data-t]').textContent = s.t;
+        q('[data-d]').textContent = s.d;
+        const tip = q('[data-tip]');
+        tip.hidden = !(last && s.tip);
+        tip.textContent = s.tip || '';
+        q('[data-a="prev"]').disabled = cur.i === 0;
+        q('[data-a="next"]').textContent = last ? 'Selesai' : 'Lanjut';
+        // Tombol langsung aktifkan: hanya di langkah terakhir, untuk HP yang sedang dipakai
+        const sameDevice = (cur.p === 'ios') === isIOS;
+        const canNow = last && sameDevice && (!isIOS || isStandalone()) && typeof Notification !== 'undefined' && Notification.permission !== 'granted';
+        q('[data-a="now"]').classList.toggle('on', Boolean(canNow));
+      }
+
+      function open(platform, jump) {
+        ensure();
+        if (platform === 'ios' || platform === 'android') cur.p = platform;
+        cur.i = jump === 'last' ? STEPS[cur.p].length - 1 : 0;
+        lastFocus = document.activeElement;
+        render();
+        root.classList.add('on');
+        document.body.style.overflow = 'hidden';
+        const nb = root.querySelector('[data-a="next"]');
+        if (nb) nb.focus({ preventScroll: true });
+      }
+
+      function close() {
+        if (!root) return;
+        root.classList.remove('on');
+        document.body.style.overflow = '';
+        try { if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true }); } catch (e) {}
+      }
+
+      // Dipanggil setelah masuk atau daftar berhasil
+      function afterLogin() {
+        try {
+          if (!isMobile()) return;
+          const em = String((state.currentUser && state.currentUser.email) || '').toLowerCase();
+          if (!em || loadSeen()[em]) return;
+          const granted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+          if (granted && (!isIOS || isStandalone())) return;
+          setTimeout(() => {
+            if (state.currentUser && String(state.currentUser.email || '').toLowerCase() === em) open(isIOS ? 'ios' : 'android');
+          }, 1400);
+        } catch (e) {}
+      }
+
+      return { open, close, afterLogin };
     })();
 
     // Tab Chat (bar atas & navigasi bawah mobile)
