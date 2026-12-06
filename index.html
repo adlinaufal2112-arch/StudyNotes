@@ -578,6 +578,7 @@
     html.dark #studyReaderModal > div.bg-white,
     html.dark #createStudyRoomModal > div.bg-white,
     html.dark #cartDrawer.bg-white,
+    html.dark #reviewPromptModal > div.bg-white,
     html.dark #checkoutSuccessModal > div.bg-white,
     html.dark #sellerChatModal > div.bg-white,
     html.dark #liveCsWidget.bg-white,
@@ -948,7 +949,7 @@
 
     /* ===== Perbaikan tampilan mobile ===== */
     #authModal>div,#createStudyRoomModal>div,#deleteSelfAccountModal>div,
-    #adminConfirmDeleteUserModal>div,#checkoutSuccessModal>div{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto}
+    #adminConfirmDeleteUserModal>div,#checkoutSuccessModal>div,#reviewPromptModal>div{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto}
     #toastBox{max-width:calc(100vw - 24px);width:max-content}
     body.view-mobile-mode #appViewportFrame #sectionShortcutBar{display:none !important}
     body.view-mobile-mode #appViewportFrame .wa-login-short{display:inline !important}
@@ -2344,7 +2345,7 @@
   <!-- PREVIEW MODAL (INTIP ISI CATATAN)                                     -->
   <!-- ===================================================================== -->
   <!-- Popup ajakan memberi ulasan setelah pembelian -->
-  <div id="reviewPromptModal" class="fixed inset-0 z-[65] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" role="dialog" aria-modal="true" aria-labelledby="reviewPromptTitle">
+  <div id="reviewPromptModal" class="fixed inset-0 z-[65] hidden items-end sm:items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs" role="dialog" aria-modal="true" aria-labelledby="reviewPromptTitle">
     <div class="bg-white border border-brand-border rounded-3xl max-w-md w-full overflow-hidden shadow-2xl">
       <div class="px-6 py-4 border-b border-brand-border bg-amber-50/70 flex items-center gap-2.5">
         <div class="w-9 h-9 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0 text-lg">★</div>
@@ -6482,6 +6483,11 @@
       if (isNewOrder) {
         window.__SN_pendingReviewPrompt = { items: items.map((it) => ({ id: it.id, title: it.title })), orderId: orderBatchId };
         try { if (window.SNNotify) window.SNNotify.notifyEvent('review_reminder', { orderId: orderBatchId }); } catch (e) {}
+        // Muncul sendiri (di HP maupun komputer) tanpa menunggu layar sukses ditutup
+        setTimeout(() => {
+          const pr = window.__SN_pendingReviewPrompt;
+          if (pr) { window.__SN_pendingReviewPrompt = null; openReviewPrompt(pr.items, pr.orderId); }
+        }, 1600);
       }
       if (window.lucide) lucide.createIcons();
     }
