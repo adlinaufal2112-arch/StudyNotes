@@ -126,3 +126,30 @@ module.exports = async (req, res, user, body) => {
     return res.status(500).json({ error: 'Server error' });
   }
 };
+
+// Dipanggil webhook Midtrans setelah pesanan tercatat lunas (tidak bergantung pada browser pembeli).
+// Memakai penanda yang sama dengan jalur 'order' di atas ('order:<id-dokumen-pesanan>'), jadi tidak ada notifikasi ganda.
+module.exports.notifyOrderPaid = async function notifyOrderPaid(orderId, ck) {
+  const items = (ck && ck.items) || [];
+  const bySeller = {};
+  let count = 0;
+  for (let i = 0; i < items.length; i++) {
+    if (!(await P.once('order:' + orderId + '-' + (i + 1)))) continue;
+    count += 1;
+    const seller = lc(items[i].sellerEmail);
+    if (!seller) continue;
+    (bySeller[seller] = bySeller[seller] || []).push({ title: items[i].title, net: Math.round(Number(items[i].price || 0) * 0.6) });
+  }
+  const buyer = short(ck && ck.buyerName, 30) || lc(ck && ck.buyerEmail).split('@')[0] || 'Pembeli';
+  for (const seller of Object.keys(bySeller)) {
+    const list = bySeller[seller];
+    const net = list.reduce((s, x) => s + x.net, 0);
+    const first = short(list[0].title, 50) || 'catatanmu';
+    const what = list.length > 1 ? first + ' +' + (list.length - 1) + ' lainnya' : first;
+    await P.sendToEmails([seller], P.eventPayload('Pesanan baru 🎉', buyer + ' membeli "' + what + '". Pendapatanmu +' + P.rupiah(net), 'evt:orders'));
+  }
+  if (count) {
+    const admins = (await P.adminEmails()).filter((e) => !bySeller[e]);
+    await P.sendToEmails(admins, P.eventPayload('Transaksi baru', buyer + ' menyelesaikan ' + count + ' pembelian.', 'evt:admin-orders'));
+  }
+};
