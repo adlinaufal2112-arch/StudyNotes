@@ -1703,6 +1703,11 @@
     </section>
   </div>
 
+  <!-- Halaman Profil (dibuka dari tab Profil di navigasi bawah HP) -->
+  <div id="pageViewProfile" class="app-page-view hidden flex-1 max-w-2xl w-full mx-auto px-4 sm:px-6 py-5 space-y-3">
+    <section id="profilePageSection" aria-label="Profil saya" class="space-y-3"></section>
+  </div>
+
   <!-- ===================================================================== -->
   <!-- BUILT-IN STUDY READER & PERSONAL ANNOTATIONS MODAL                    -->
   <!-- ===================================================================== -->
@@ -1918,6 +1923,10 @@
     <button type="button" onclick="toggleLiveCsWidget(true)" class="flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-display font-bold text-slate-500 hover:text-brand-green cursor-pointer">
       <i data-lucide="headset" class="w-4 h-4"></i>
       <span>Live CS</span>
+    </button>
+    <button type="button" id="mobileNavBtnProfile" data-shortcut="profile" onclick="openProfileTab(event)" class="mobile-nav-page-btn flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-display font-bold text-slate-500 hover:text-brand-green cursor-pointer">
+      <i data-lucide="user-round" class="w-4 h-4"></i>
+      <span>Profil</span>
     </button>
   </nav>
 
@@ -5088,7 +5097,7 @@
     function navigateToPage(pageKey, evt) {
       if (evt && typeof evt.preventDefault === 'function') evt.preventDefault();
       if (state.groupChatOpen) closeGroupChatMobile(true);
-      const validKeys = ['market', 'usulan', 'grup', 'dashboard'];
+      const validKeys = ['market', 'usulan', 'grup', 'dashboard', 'profile'];
       const targetKey = validKeys.includes(pageKey) ? pageKey : 'market';
       state.activeShortcut = targetKey;
 
@@ -5096,7 +5105,8 @@
         market: document.getElementById('pageViewMarket'),
         usulan: document.getElementById('pageViewUsulan'),
         grup: document.getElementById('pageViewGrup'),
-        dashboard: document.getElementById('pageViewDashboard')
+        dashboard: document.getElementById('pageViewDashboard'),
+        profile: document.getElementById('pageViewProfile')
       };
 
       Object.entries(views).forEach(([k, el]) => {
@@ -5129,7 +5139,8 @@
         market: 'Halaman Aktif: Market Catatan',
         usulan: 'Halaman Aktif: Usulan Materi & Voting',
         grup: 'Halaman Aktif: Ruang Belajar Bareng',
-        dashboard: 'Halaman Aktif: Study Dashboard Siswa'
+        dashboard: 'Halaman Aktif: Study Dashboard Siswa',
+        profile: 'Halaman Aktif: Profil Saya'
       };
       const labelEl = document.getElementById('activeShortcutLabel');
       if (labelEl) labelEl.textContent = labelMap[targetKey] || 'Halaman Aktif: Market Catatan';
@@ -5138,6 +5149,7 @@
       if (targetKey === 'usulan') renderNoteRequests();
       if (targetKey === 'grup') renderStudyRoomsSection();
       if (targetKey === 'dashboard') renderStudyDashboard();
+      if (targetKey === 'profile' && typeof window.renderProfilePage === 'function') window.renderProfilePage();
 
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (window.lucide) lucide.createIcons();
@@ -6777,6 +6789,7 @@
       window.renderAuthHeader();
       renderStudyDashboard();
       showToast('Akun Anda telah dihapus permanen.');
+      if (state.activeShortcut === 'profile') navigateToPage('market');
     }
 
     function closeAdminConfirmDeleteUserModal() {
@@ -6806,7 +6819,7 @@
         const isAdmin = isAdminEmail(activeUser.email);
         const isSeller = activeUser.role === 'seller' || isAdmin;
         slot.innerHTML = `
-          <div class="relative">
+          <div class="relative sn-pf-desk">
             <button type="button" onclick="toggleProfileDropdown()" class="px-3 py-1.5 rounded-2xl bg-brand-bg hover:bg-white border border-brand-border text-brand-ink font-display font-bold text-xs inline-flex items-center gap-2 cursor-pointer">
               <span class="w-6 h-6 rounded-xl bg-brand-green text-white font-display font-extrabold text-[11px] flex items-center justify-center shrink-0">
                 ${escapeHtml((activeUser.name || 'U').charAt(0).toUpperCase())}
@@ -6881,6 +6894,7 @@
         `;
       }
       if (window.lucide) lucide.createIcons();
+      if (state.activeShortcut === 'profile' && typeof window.renderProfilePage === 'function') window.renderProfilePage();
     };
 
     function toggleProfileDropdown(forceOpen) {
@@ -7374,6 +7388,7 @@
       renderStudyDashboard();
       window.updateShortcutCounters();
       showToast('Berhasil keluar dari akun.');
+      if (state.activeShortcut === 'profile') navigateToPage('market');
       // Tunda sebentar agar penulisan penutupan sesi ke cloud selesai sebelum keluar dari Firebase Auth.
       setTimeout(() => {
         if (window.__SN_AUTH__) {
@@ -9053,6 +9068,131 @@
       }
 
       return { open, close, afterLogin };
+    })();
+
+    // =========================================================================
+    // HALAMAN PROFIL (HP): tab "Profil" di navigasi bawah, di samping Live CS.
+    // Di komputer, menu profil tetap berupa dropdown di header.
+    // =========================================================================
+    var SNProfile = window.SNProfile = (function () {
+      const esc = (s) => escapeHtml(String(s == null ? '' : s));
+
+      function injectCss() {
+        if (document.getElementById('snPfCss')) return;
+        const s = document.createElement('style');
+        s.id = 'snPfCss';
+        s.textContent =
+          /* di HP, tombol profil header dipindah ke navigasi bawah */
+          '@media (max-width:639px){#authHeaderSlot .sn-pf-desk{display:none !important}}' +
+          'body.view-mobile-mode #authHeaderSlot .sn-pf-desk{display:none !important}' +
+          /* 7 tab muat di layar sempit */
+          '#mobileBottomNavBar>button{min-width:0;white-space:nowrap}' +
+          '@media (max-width:380px){#mobileBottomNavBar>button span:not([id]){font-size:9px}}' +
+          '#pageViewProfile .sn-pf-card{background:#fff;border:1px solid #E2E8F0;border-radius:22px;padding:10px}' +
+          '#pageViewProfile .sn-pf-me{display:flex;align-items:center;gap:14px;padding:8px 6px}' +
+          '#pageViewProfile .sn-pf-av{width:58px;height:58px;flex:none;border-radius:20px;background:#15803D;color:#fff;font:800 24px "Plus Jakarta Sans",Inter,sans-serif;display:flex;align-items:center;justify-content:center}' +
+          '#pageViewProfile .sn-pf-name{font:800 18px/1.25 "Plus Jakarta Sans",Inter,sans-serif;color:#0F172A;word-break:break-word}' +
+          '#pageViewProfile .sn-pf-mail{font-size:12.5px;color:#64748B;word-break:break-all;margin-top:2px}' +
+          '#pageViewProfile .sn-pf-role{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:99px;background:#ECFDF3;color:#15803D;font:800 11px "Plus Jakarta Sans",Inter,sans-serif}' +
+          '#pageViewProfile .sn-pf-ref{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 6px 4px;padding:10px 12px;border-radius:14px;background:#FEF9C3;color:#713F12;font:700 12.5px "Plus Jakarta Sans",Inter,sans-serif}' +
+          '#pageViewProfile .sn-pf-ref button{border:0;background:#713F12;color:#fff;border-radius:10px;padding:6px 12px;font:800 12px "Plus Jakarta Sans",Inter,sans-serif;cursor:pointer}' +
+          '#pageViewProfile .sn-pf-h{font:800 13px "Plus Jakarta Sans",Inter,sans-serif;color:#64748B;margin:0 6px 4px;padding-top:4px}' +
+          '#pageViewProfile .sn-pf-row{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;text-align:left;padding:8px;border:0;border-radius:14px;background:transparent;color:#0F172A;font:700 13.5px "Plus Jakarta Sans",Inter,sans-serif;cursor:pointer}' +
+          '#pageViewProfile .sn-pf-row:active,#pageViewProfile .sn-pf-row:hover{background:#F1F5F9}' +
+          '#pageViewProfile .sn-pf-ic{width:36px;height:36px;flex:none;border-radius:12px;display:flex;align-items:center;justify-content:center;background:#ECFDF3;color:#15803D}' +
+          '#pageViewProfile .sn-pf-ic.amber{background:#FEF3C7;color:#B45309}' +
+          '#pageViewProfile .sn-pf-ic.slate{background:#F1F5F9;color:#475569}' +
+          '#pageViewProfile .sn-pf-ic.rose{background:#FFE4E6;color:#E11D48}' +
+          '#pageViewProfile .sn-pf-row.danger{color:#E11D48}' +
+          '#pageViewProfile .sn-pf-grow{flex:1;min-width:0}' +
+          '#pageViewProfile .sn-pf-chev{color:#94A3B8;flex:none}' +
+          '#pageViewProfile .sn-pf-ver{font-size:11.5px;color:#94A3B8;margin:2px 8px 8px}' +
+          '#pageViewProfile .sn-pf-row:focus-visible,#pageViewProfile .sn-pf-ref button:focus-visible{outline:3px solid #15803D;outline-offset:2px}' +
+          'html.dark #pageViewProfile .sn-pf-card{background:#0F172A;border-color:#1E293B}' +
+          'html.dark #pageViewProfile .sn-pf-name,html.dark #pageViewProfile .sn-pf-row{color:#F1F5F9}' +
+          'html.dark #pageViewProfile .sn-pf-row:active,html.dark #pageViewProfile .sn-pf-row:hover{background:#1E293B}' +
+          'html.dark #pageViewProfile .sn-pf-mail,html.dark #pageViewProfile .sn-pf-h{color:#94A3B8}' +
+          'html.dark #pageViewProfile .sn-pf-role{background:#052E16;color:#4ADE80}' +
+          'html.dark #pageViewProfile .sn-pf-ic{background:#052E16;color:#4ADE80}' +
+          'html.dark #pageViewProfile .sn-pf-ic.amber{background:#451A03;color:#FBBF24}' +
+          'html.dark #pageViewProfile .sn-pf-ic.slate{background:#1E293B;color:#CBD5E1}' +
+          'html.dark #pageViewProfile .sn-pf-ic.rose{background:#4C0519;color:#FB7185}' +
+          'html.dark #pageViewProfile .sn-pf-row.danger{color:#FB7185}';
+        document.head.appendChild(s);
+      }
+
+      function row(icon, label, fn, o) {
+        o = o || {};
+        return '<button type="button" class="sn-pf-row' + (o.danger ? ' danger' : '') + '" onclick="' + fn + '">' +
+          '<span class="sn-pf-ic' + (o.tone ? ' ' + o.tone : '') + '"><i data-lucide="' + icon + '" class="w-4 h-4"></i></span>' +
+          '<span class="sn-pf-grow">' + label + '</span>' +
+          (o.noChev ? '' : '<i data-lucide="chevron-right" class="w-4 h-4 sn-pf-chev"></i>') + '</button>';
+      }
+
+      function render() {
+        const host = document.getElementById('profilePageSection');
+        if (!host) return;
+        injectCss();
+        const u = getActiveUserRecord();
+        if (!u) {
+          host.innerHTML = '<div class="sn-pf-card" style="text-align:center;padding:28px 18px">' +
+            '<div class="sn-pf-name">Masuk untuk melihat profil</div>' +
+            '<div class="sn-pf-mail" style="margin-bottom:14px">Akunmu menyimpan pustaka PDF, referral, dan pesan.</div>' +
+            '<button type="button" onclick="openAuthModal(\'login\')" class="px-5 py-2.5 rounded-2xl bg-brand-green text-white font-display font-extrabold text-sm cursor-pointer">Masuk / Daftar</button></div>';
+          return;
+        }
+        const isAdmin = isAdminEmail(u.email);
+        const isSeller = u.role === 'seller' || isAdmin;
+        const roleLabel = isAdmin ? 'Admin' : (isSeller ? 'Seller' : 'Pelajar');
+        const code = String(u.referralCode || 'SN-USER');
+        host.innerHTML =
+          '<div class="sn-pf-card">' +
+            '<div class="sn-pf-me"><div class="sn-pf-av">' + esc((u.name || 'U').charAt(0).toUpperCase()) + '</div>' +
+            '<div style="min-width:0"><div class="sn-pf-name">' + esc(u.name) + '</div><div class="sn-pf-mail">' + esc(u.email) + '</div>' +
+            '<span class="sn-pf-role">' + roleLabel + '</span></div></div>' +
+            '<div class="sn-pf-ref"><span>Kode referral: ' + esc(code) + '</span>' +
+            '<button type="button" onclick="copyReferralCode(\'' + esc(u.referralCode || '') + '\')">Salin</button></div>' +
+          '</div>' +
+          '<div class="sn-pf-card"><div class="sn-pf-h">Akun saya</div>' +
+            row('graduation-cap', 'Study Dashboard Saya', "navigateToPage('dashboard')") +
+            row('folder-heart', 'Pustaka PDF Saya', 'openMyLibraryModal()') +
+            row('users', 'Riwayat Referral (5%)', 'openReferralHistoryModal()', { tone: 'amber' }) +
+            (isSeller ? row('store', 'Dashboard Seller (60%)', 'openSellerDashboard()') : '') +
+            (isAdmin ? row('shield', 'Admin Control Center', 'openAdminDashboard()', { tone: 'amber' }) : '') +
+          '</div>' +
+          '<div class="sn-pf-card"><div class="sn-pf-h">Notifikasi</div>' +
+            row('bell', 'Aktifkan notifikasi di HP ini', 'SNNotify.enable()', { tone: 'amber' }) +
+            row('book-open', 'Cara menerima notifikasi (iPhone &amp; Android)', 'SNGuide.open()', { tone: 'slate' }) +
+          '</div>' +
+          '<div class="sn-pf-card"><div class="sn-pf-h">Tentang &amp; legal</div>' +
+            '<div class="sn-pf-ver">Versi aplikasi: v1.0.0</div>' +
+            row('file-text', 'Syarat &amp; Ketentuan Penggunaan', "openLegalPage('syarat-ketentuan')", { tone: 'slate' }) +
+            row('shield-check', 'Kebijakan Privasi &amp; Keamanan Data', "openLegalPage('kebijakan-privasi')", { tone: 'slate' }) +
+            row('receipt-text', 'Kebijakan Refund', "openLegalPage('kebijakan-refund')", { tone: 'slate' }) +
+            (isSeller ? row('store', 'Ketentuan &amp; Kebijakan Seller', "openLegalPage('perjanjian-seller')", { tone: 'slate' }) : '') +
+          '</div>' +
+          '<div class="sn-pf-card">' +
+            row('log-out', 'Keluar akun', 'logoutCurrentUser()', { tone: 'slate', noChev: true }) +
+            row('user-x', 'Hapus akun', 'openDeleteSelfAccountModal()', { tone: 'rose', danger: true, noChev: true }) +
+          '</div>';
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // Tab "Profil" di navigasi bawah: langsung ke halaman profil (atau minta masuk dulu)
+      function openTab(evt) {
+        if (evt && typeof evt.preventDefault === 'function') evt.preventDefault();
+        if (!getActiveUserRecord()) {
+          openAuthModal('login');
+          showToast('Masuk dulu untuk membuka profil.');
+          return;
+        }
+        navigateToPage('profile', evt);
+      }
+
+      injectCss();
+      window.renderProfilePage = render;
+      window.openProfileTab = openTab;
+      return { render, openTab };
     })();
 
     // Tab Chat (bar atas & navigasi bawah mobile)
