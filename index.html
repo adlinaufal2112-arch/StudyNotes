@@ -1085,7 +1085,7 @@
             <div class="wl-avatars">
               <span style="background:#15803D">D</span><span style="background:#CA8A04">B</span><span style="background:#0F172A">R</span>
             </div>
-            <b style="color:var(--wl-green)">+24 aktif</b>
+            <b style="color:var(--wl-green)">Contoh</b>
           </div>
         </div>
       </div>
@@ -1289,16 +1289,16 @@
           <div class="lg:col-span-5">
             <div class="grid-paper hero-preview-float rounded-3xl border border-brand-border/90 p-5 sm:p-6 shadow-lg shadow-slate-900/5 ring-1 ring-white/80 space-y-4">
               <div class="flex items-center justify-between">
-                <span class="px-3 py-1 rounded-full bg-emerald-100/90 text-brand-green font-display font-extrabold text-[11px]">SMA Kelas 12 • UTBK</span>
+                <span class="px-3 py-1 rounded-full bg-emerald-100/90 text-brand-green font-display font-extrabold text-[11px]">Contoh Tampilan Modul</span>
                 <span class="text-xs font-display font-bold text-amber-600 flex items-center gap-1 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200/70">
-                  <i data-lucide="star" class="w-3.5 h-3.5 fill-amber-400 text-amber-400"></i>
-                  4.9 (320+ Terjual)
+                  <i data-lucide="info" class="w-3.5 h-3.5"></i>
+                  Ilustrasi
                 </span>
               </div>
 
               <div>
                 <h2 class="font-display font-extrabold text-lg text-brand-ink">Ringkasan Super Lengkap Biologi: Metabolisme &amp; Genetika</h2>
-                <p class="text-xs text-slate-500 mt-1">Disusun oleh Bunga Mega (Medalis OSN Biologi) • 34 Halaman PDF Full Color</p>
+                <p class="text-xs text-slate-500 mt-1">Contoh tampilan kartu modul di StudyNotes • ilustrasi, bukan produk nyata</p>
               </div>
 
               <ul class="space-y-2 text-xs text-slate-700 bg-white/95 p-4 rounded-2xl border border-brand-border/80 shadow-2xs">
@@ -1319,7 +1319,7 @@
               <div class="flex items-center justify-between pt-1">
                 <div>
                   <span class="text-[11px] text-slate-400 block">Mulai dari</span>
-                  <span class="font-display font-extrabold text-xl text-brand-green">Rp 15.000</span>
+                  <span id="heroMinPrice" class="font-display font-extrabold text-xl text-brand-green">Rp 12.000</span>
                 </div>
                 <button type="button" onclick="scrollToMarketCatalog()" class="px-4 py-2.5 rounded-2xl bg-brand-ink hover:bg-slate-800 text-white font-display font-bold text-xs shadow-sm cursor-pointer">
                   Lihat Semua Modul
@@ -3030,6 +3030,8 @@
       deleteDoc,
       onSnapshot,
       arrayUnion,
+      query,
+      where,
       terminate
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
     import {
@@ -3042,6 +3044,7 @@
       onIdTokenChanged,
       deleteUser
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import { getStorage, ref as sRef, uploadBytes, deleteObject } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
 
     const CLOUD_CFG_STORAGE_KEY = 'studynotes_firebase_cfg_v1';
     const EMBEDDED_FIREBASE_CONFIG = {
@@ -3230,6 +3233,14 @@
             }
             return parts.join('');
           },
+          uploadPdfFile: async (fileId, bytes) => {
+            const path = 'pdf_files/' + fileId + '.pdf';
+            await uploadBytes(sRef(getStorage(app), path), bytes, { contentType: 'application/pdf' });
+            return path;
+          },
+          removePdfFile: async (path) => {
+            try { await deleteObject(sRef(getStorage(app), path)); return true; } catch (err) { return false; }
+          },
           removePdfChunks: async (fileId, total) => {
             for (let i = 0; i < total; i++) {
               try {
@@ -3239,8 +3250,48 @@
           }
         };
 
+        const scope = (typeof window.__SN_listenScope === 'function')
+          ? window.__SN_listenScope()
+          : { email: '', loggedIn: false, isAdmin: false };
+        const colOf = (name) => collection(db, 'artifacts', appId, 'public', 'data', name);
+        // Sumber data per koleksi sesuai peran: admin = semua, pengguna biasa = hanya miliknya, tamu = hanya data publik.
+        const refsFor = (name) => {
+          const col = colOf(name);
+          const me = scope.email;
+          const mine = (field) => query(col, where(field, '==', me));
+          switch (name) {
+            case 'sn_users': {
+              if (scope.isAdmin) return [col];
+              if (!me) return [];
+              const refs = [mine('email')];
+              const rec = (window.USERS || []).find((u) => String(u.email || '').toLowerCase() === me);
+              if (rec && rec.referralCode) refs.push(query(col, where('referredBy', '==', rec.referralCode)));
+              return refs;
+            }
+            case 'sn_orders':
+              if (scope.isAdmin) return [col];
+              return me ? [mine('buyerEmail'), mine('sellerEmail')] : [];
+            case 'sn_withdrawals':
+              if (scope.isAdmin) return [col];
+              return me ? [mine('sellerEmail')] : [];
+            case 'sn_admin_withdrawals':
+            case 'sn_login_logs':
+              return scope.isAdmin ? [col] : [];
+            case 'sn_chats':
+              return me ? [mine('buyerEmail'), mine('sellerEmail')] : [];
+            case 'sn_cs_sessions':
+              if (scope.isAdmin) return [col];
+              return me ? [mine('userEmail')] : [];
+            case 'sn_qris_sessions':
+              return []; // fitur QRIS manual sudah diganti Midtrans
+            default:
+              return [col];
+          }
+        };
         const bindCol = (colName, keyField, targetProp, onUpdated) => {
-          const colRef = collection(db, 'artifacts', appId, 'public', 'data', colName);
+          refsFor(colName).forEach((ref) => bindOne(colName, keyField, targetProp, onUpdated, ref));
+        };
+        const bindOne = (colName, keyField, targetProp, onUpdated, colRef) => {
           activeUnsubs.push(onSnapshot(colRef, (snap) => {
             if (snap.empty) {
               if (colName === 'sn_note_requests' && Array.isArray(window.NOTE_REQUESTS) && window.NOTE_REQUESTS.length > 0) {
@@ -3271,7 +3322,7 @@
         };
 
         const presenceColRef = collection(db, 'artifacts', appId, 'public', 'data', 'sn_presence');
-        activeUnsubs.push(onSnapshot(presenceColRef, (snap) => {
+        if (scope.loggedIn) activeUnsubs.push(onSnapshot(presenceColRef, (snap) => {
           if (!window.__SN_PRESENCE_MAP__) window.__SN_PRESENCE_MAP__ = {};
           snap.forEach((d) => {
             const pData = d.data() || {};
@@ -3292,8 +3343,8 @@
             if (typeof window.SNChatOnRealtime === 'function') window.SNChatOnRealtime(colName);
           }, handleSnapErr(colName)));
         };
-        bindRealtimeMap('sn_typing', '__SN_TYPING_MAP__');
-        bindRealtimeMap('sn_chat_receipts', '__SN_RECEIPT_MAP__');
+        if (scope.loggedIn) bindRealtimeMap('sn_typing', '__SN_TYPING_MAP__');
+        if (scope.loggedIn) bindRealtimeMap('sn_chat_receipts', '__SN_RECEIPT_MAP__');
 
         bindCol('sn_products', 'id', 'PRODUCTS', () => {
           if (typeof window.renderProducts === 'function') window.renderProducts();
@@ -3493,6 +3544,12 @@
     function isAdminEmail(email) {
       return ADMIN_EMAILS.indexOf(String(email || '').toLowerCase()) !== -1;
     }
+    // Dipakai modul Firebase untuk menentukan koleksi mana yang perlu didengarkan.
+    window.__SN_listenScope = function () {
+      const cu = (typeof state !== 'undefined') ? state.currentUser : null;
+      const email = cu && cu.email ? String(cu.email).toLowerCase() : '';
+      return { email, loggedIn: Boolean(email), isAdmin: Boolean(email) && isAdminEmail(email) };
+    };
     const SELLER_WA_NUMBER = '6282321668663';
     const CS_WA_NUMBER = '628981287929';
     const SELLER_WA_URL = `https://wa.me/${SELLER_WA_NUMBER}?text=${encodeURIComponent('Halo Admin StudyNotes, saya ingin mengajukan pendaftaran sebagai Seller / Kreator catatan.')}`;
@@ -3502,8 +3559,9 @@
     const EMAILJS_TEMPLATE_ID = 'template_altxtek';
     const EMAILJS_PUBLIC_KEY = 'SUwbHWYpDj-gVXckF';
 
-    const ONLINE_THRESHOLD_MS = 90000;
-    const HEARTBEAT_INTERVAL_MS = 10000;
+    const ONLINE_THRESHOLD_MS = 180000;
+    const HEARTBEAT_INTERVAL_MS = 60000;
+    const PRESENCE_MIN_PUSH_MS = 55000;
     window.__SN_PRESENCE_MAP__ = window.__SN_PRESENCE_MAP__ || {};
 
     const EMBEDDED_STORE_SNAPSHOT = {
@@ -3515,8 +3573,8 @@
           subject: 'Biologi',
           price: 15000,
           pages: 34,
-          sold: 324,
-          rating: 4.9,
+          sold: 0,
+          rating: 0,
           authorName: 'Bunga Mega',
           authorEmail: 'bunga.tutor@gmail.com',
           summary: 'Peta konsep enzim, respirasi sel, fotosintesis, serta pewarisan sifat yang dirangkum ringkas untuk persiapan penilaian harian & SNBT.',
@@ -3533,8 +3591,8 @@
           subject: 'Matematika',
           price: 18000,
           pages: 28,
-          sold: 215,
-          rating: 4.8,
+          sold: 0,
+          rating: 0,
           authorName: 'Bunga Mega',
           authorEmail: 'bunga.tutor@gmail.com',
           summary: 'Kumpulan konsep fungsi, trigonometri, limit, turunan, integral, dan peluang dengan pola soal yang sering keluar.',
@@ -3551,8 +3609,8 @@
           subject: 'Fisika',
           price: 16000,
           pages: 26,
-          sold: 148,
-          rating: 4.9,
+          sold: 0,
+          rating: 0,
           authorName: 'Bunga Mega',
           authorEmail: 'bunga.tutor@gmail.com',
           summary: 'Penjelasan hukum Newton, usaha-energi, impuls-momentum, dan fluida statis/dinamis dengan ilustrasi gaya yang jelas.',
@@ -3569,8 +3627,8 @@
           subject: 'Kimia',
           price: 15000,
           pages: 22,
-          sold: 112,
-          rating: 4.7,
+          sold: 0,
+          rating: 0,
           authorName: 'Bunga Mega',
           authorEmail: 'bunga.tutor@gmail.com',
           summary: 'Memahami konfigurasi elektron, bentuk molekul VSEPR, dan perhitungan mol-pereaksi pembatas secara sistematis.',
@@ -3587,8 +3645,8 @@
           subject: 'Ekonomi',
           price: 12000,
           pages: 19,
-          sold: 189,
-          rating: 4.8,
+          sold: 0,
+          rating: 0,
           authorName: 'Bunga Mega',
           authorEmail: 'bunga.tutor@gmail.com',
           summary: 'Materi permintaan-penawaran, keseimbangan harga, kebijakan moneter/fiskal, dan lembaga keuangan dengan bahasa santai.',
@@ -3605,8 +3663,8 @@
           subject: 'Bahasa Inggris',
           price: 17000,
           pages: 25,
-          sold: 164,
-          rating: 4.9,
+          sold: 0,
+          rating: 0,
           authorName: 'Bunga Mega',
           authorEmail: 'bunga.tutor@gmail.com',
           summary: 'Strategi menemukan main idea, inference, vocabulary in context, dan ringkasan tenses serta conditional sentences.',
@@ -3623,8 +3681,8 @@
           subject: 'Penalaran Umum (PU)',
           price: 19000,
           pages: 32,
-          sold: 242,
-          rating: 4.9,
+          sold: 0,
+          rating: 0,
           authorName: 'Bunga Mega',
           authorEmail: 'bunga.tutor@gmail.com',
           summary: 'Panduan lengkap silogisme, modus ponens-tollens, ekuivalensi logika, serta pola deret & penalaran kuantitatif dasar UTBK SNBT.',
@@ -3641,8 +3699,8 @@
           subject: 'Pemahaman Bacaan & Menulis (PBM)',
           price: 18000,
           pages: 30,
-          sold: 198,
-          rating: 4.8,
+          sold: 0,
+          rating: 0,
           authorName: 'Bunga Mega',
           authorEmail: 'bunga.tutor@gmail.com',
           summary: 'Ringkasan EYD V, kalimat efektif, konjungsi antarkalimat, makna imbuhan, serta teknik membedah teks bacaan panjang PPU & Literasi.',
@@ -3659,8 +3717,8 @@
           subject: 'Pengetahuan Kuantitatif (PK)',
           price: 20000,
           pages: 36,
-          sold: 276,
-          rating: 5.0,
+          sold: 0,
+          rating: 0,
           authorName: 'Bunga Mega',
           authorEmail: 'bunga.tutor@gmail.com',
           summary: 'Kumpulan trik kecukupan data (DS), perbandingan kuantitas P vs Q, aritmatika sosial, statistika, dan pemodelan cerita Penalaran Matematika.',
@@ -3758,190 +3816,10 @@
       ],
       noteRequests: [],
       studyRooms: [
-        {
-          id: 'ROOM-12A',
-          name: 'Grup 12 IPA — Sprint UTBK & SNBT',
-          classLevel: 'Kelas 12 SMA',
-          goal: 'Menyelesaikan ringkasan Biologi, Matematika Penalaran & 12 paket tryout SNBT',
-          schedule: 'Target Mingguan • Cek progres tiap Jumat',
-          maxMembers: 6,
-          creatorName: 'Bunga Mega',
-          creatorEmail: 'bunga.tutor@gmail.com',
-          members: [
-            { name: 'Bunga Mega', email: 'bunga.tutor@gmail.com', roleLabel: 'Koordinator Kelas', joinedAt: '20 Nov 2026' },
-            { name: 'Nadia Rahma', email: 'nadia.sma12@gmail.com', roleLabel: 'Anggota', joinedAt: '23 Nov 2026' }
-          ],
-          targets: [
-            {
-              id: 'TGT-1201',
-              title: 'Peta Konsep Metabolisme Sel & Genetika Mendel',
-              subject: 'Biologi',
-              deadline: '3 Jam • Kamis',
-              progress: 100,
-              ownerName: 'Bunga Mega',
-              ownerEmail: 'bunga.tutor@gmail.com',
-              cheers: ['nadia.sma12@gmail.com']
-            },
-            {
-              id: 'TGT-1202',
-              title: 'Latihan 30 Soal Fungsi, Limit & Peluang SNBT',
-              subject: 'Matematika',
-              deadline: '4 Jam • Jumat',
-              progress: 75,
-              ownerName: 'Nadia Rahma',
-              ownerEmail: 'nadia.sma12@gmail.com',
-              cheers: ['bunga.tutor@gmail.com']
-            },
-          ],
-          messages: [
-            {
-              id: 'GMSG-1201',
-              senderName: 'Bunga Mega',
-              senderEmail: 'bunga.tutor@gmail.com',
-              senderBadge: 'Koordinator • Kelas 12 SMA',
-              text: 'Halo tim 12 IPA! Siapa yang sudah beres ringkasan Biologi & latihan soal Matematika hari ini?',
-              time: '19.10',
-              createdAtMs: 1764491400000
-            },
-            {
-              id: 'GMSG-1202',
-              senderName: 'Nadia Rahma',
-              senderEmail: 'nadia.sma12@gmail.com',
-              senderBadge: 'Anggota • Kelas 12 SMA',
-              text: 'Aku sudah sampai 75% untuk soal fungsi & limit. Tipsnya: pisahkan dulu mana yang pakai substitusi langsung dan mana yang pemfaktoran biar gak ketukar.',
-              time: '19.14',
-              createdAtMs: 1764491640000
-            },
-          ]
-        },
-        {
-          id: 'ROOM-11B',
-          name: 'Grup 11 SMA — Kurikulum Merdeka & TKA',
-          classLevel: 'Kelas 11 SMA',
-          goal: 'Menguasai stoikiometri, ikatan kimia & reading comprehension sebelum ulangan semester',
-          schedule: 'Target Harian • 90 menit/hari',
-          maxMembers: 6,
-          creatorName: 'Nadia Rahma',
-          creatorEmail: 'nadia.sma12@gmail.com',
-          members: [
-            { name: 'Nadia Rahma', email: 'nadia.sma12@gmail.com', roleLabel: 'Ketua Kelompok', joinedAt: '21 Nov 2026' },
-            { name: 'Rafi Akbar', email: 'rafi.utbk@gmail.com', roleLabel: 'Anggota', joinedAt: '24 Nov 2026' }
-          ],
-          targets: [
-            {
-              id: 'TGT-1101',
-              title: 'Tuntas Perhitungan Mol, Pereaksi Pembatas & Redoks',
-              subject: 'Kimia',
-              deadline: '3 Jam • Jumat',
-              progress: 75,
-              ownerName: 'Nadia Rahma',
-              ownerEmail: 'nadia.sma12@gmail.com',
-              cheers: ['rafi.utbk@gmail.com']
-            },
-            {
-              id: 'TGT-1102',
-              title: 'Latihan 4 Teks Bacaan & Grammar Tenses',
-              subject: 'Bahasa Inggris',
-              deadline: '2 Jam • Sabtu',
-              progress: 50,
-              ownerName: 'Rafi Akbar',
-              ownerEmail: 'rafi.utbk@gmail.com',
-              cheers: []
-            }
-          ],
-          messages: [
-            {
-              id: 'GMSG-1101',
-              senderName: 'Nadia Rahma',
-              senderEmail: 'nadia.sma12@gmail.com',
-              senderBadge: 'Ketua Kelompok • Kelas 11 SMA',
-              text: 'Selamat malam Grup 11! Jangan lupa setarakan persamaan reaksi dulu sebelum hitung mol pereaksi pembatas ya.',
-              time: '20.02',
-              createdAtMs: 1764494520000
-            },
-            {
-              id: 'GMSG-1102',
-              senderName: 'Rafi Akbar',
-              senderEmail: 'rafi.utbk@gmail.com',
-              senderBadge: 'Anggota • Kelas 11 SMA',
-              text: 'Siap! Aku lagi latihan reading Bahasa Inggris dulu, habis ini lanjut bahas soal Kimia bareng.',
-              time: '20.06',
-              createdAtMs: 1764494760000
-            }
-          ]
-        },
-        {
-          id: 'ROOM-10C',
-          name: 'Grup 10 SMA — Fondasi Mapel & Olimpiade',
-          classLevel: 'Kelas 10 SMA',
-          goal: 'Membangun kebiasaan mencatat rapi & paham konsep dasar sains sejak kelas 10',
-          schedule: 'Target Mingguan • Minggu Sore',
-          maxMembers: 6,
-          creatorName: 'Rafi Akbar',
-          creatorEmail: 'rafi.utbk@gmail.com',
-          members: [
-            { name: 'Rafi Akbar', email: 'rafi.utbk@gmail.com', roleLabel: 'Mentor Kelas 10', joinedAt: '19 Nov 2026' },
-          ],
-          targets: [
-            {
-              id: 'TGT-1001',
-              title: 'Rangkuman Trigonometri Dasar & Grafik Fungsi',
-              subject: 'Matematika',
-              deadline: '2 Jam • Jumat',
-              progress: 100,
-              ownerName: 'Rafi Akbar',
-              ownerEmail: 'rafi.utbk@gmail.com',
-              cheers: []
-            },
-          ],
-          messages: [
-            {
-              id: 'GMSG-1001',
-              senderName: 'Rafi Akbar',
-              senderEmail: 'rafi.utbk@gmail.com',
-              senderBadge: 'Mentor • Kelas 10 SMA',
-              text: 'Ringkasan trigonometri dasar sudah beres 100%! Kalau ada bagian sin, cos, tan di kuadran I-IV yang bikin bingung, tanya di sini ya.',
-              time: '16.30',
-              createdAtMs: 1764481800000
-            },
-          ]
-        },
-        {
-          id: 'ROOM-09A',
-          name: 'Grup 9 SMP — Persiapan Ujian & Mapel Inti',
-          classLevel: 'Kelas 9 SMP',
-          goal: 'Latihan rutin Matematika & Ekonomi/IPS agar siap menghadapi asesmen akhir SMP',
-          schedule: 'Target Harian • 60 menit/hari',
-          maxMembers: 6,
-          creatorName: 'Salsa Kirana',
-          creatorEmail: 'salsa.smp8@gmail.com',
-          members: [
-            { name: 'Salsa Kirana', email: 'salsa.smp8@gmail.com', roleLabel: 'Koordinator', joinedAt: '20 Nov 2026' },
-          ],
-          targets: [
-            {
-              id: 'TGT-0901',
-              title: '20 Soal Cerita SPLDV & Bangun Ruang Sisi Datar',
-              subject: 'Matematika',
-              deadline: '2.5 Jam • Kamis',
-              progress: 75,
-              ownerName: 'Salsa Kirana',
-              ownerEmail: 'salsa.smp8@gmail.com',
-              cheers: []
-            },
-          ],
-          messages: [
-            {
-              id: 'GMSG-0901',
-              senderName: 'Salsa Kirana',
-              senderEmail: 'salsa.smp8@gmail.com',
-              senderBadge: 'Koordinator • Kelas 9 SMP',
-              text: 'Hai teman-teman Kelas 9! Di soal cerita SPLDV, misalkan dua variabelnya pakai x dan y di awal biar gak salah bikin persamaan.',
-              time: '15.20',
-              createdAtMs: 1764477600000
-            },
-          ]
-        }
+        { id: 'ROOM-12A', name: 'Grup Kelas 12 SMA', classLevel: 'Kelas 12 SMA', goal: 'Belajar bareng untuk ujian sekolah, TKA, dan UTBK/SNBT', schedule: 'Diskusi terbuka', maxMembers: 36, creatorName: 'Admin StudyNotes', creatorEmail: ADMIN_EMAIL, members: [], targets: [], messages: [] },
+        { id: 'ROOM-11B', name: 'Grup Kelas 11 SMA', classLevel: 'Kelas 11 SMA', goal: 'Belajar bareng untuk ulangan, ujian semester, dan TKA', schedule: 'Diskusi terbuka', maxMembers: 36, creatorName: 'Admin StudyNotes', creatorEmail: ADMIN_EMAIL, members: [], targets: [], messages: [] },
+        { id: 'ROOM-10C', name: 'Grup Kelas 10 SMA', classLevel: 'Kelas 10 SMA', goal: 'Membangun kebiasaan mencatat rapi dan paham konsep dasar', schedule: 'Diskusi terbuka', maxMembers: 36, creatorName: 'Admin StudyNotes', creatorEmail: ADMIN_EMAIL, members: [], targets: [], messages: [] },
+        { id: 'ROOM-09A', name: 'Grup Kelas 9 SMP', classLevel: 'Kelas 9 SMP', goal: 'Persiapan ujian dan asesmen akhir SMP', schedule: 'Diskusi terbuka', maxMembers: 36, creatorName: 'Admin StudyNotes', creatorEmail: ADMIN_EMAIL, members: [], targets: [], messages: [] }
       ],
       users: [
         {
@@ -3996,26 +3874,7 @@
           createdAtMs: 1764579480000
         }
       ],
-      reviews: [
-        {
-          id: 'REV-SEED-101',
-          productId: 'SN-101',
-          buyerEmail: 'nadia.sma12@gmail.com',
-          buyerName: 'Nadia Rahma',
-          rating: 5,
-          comment: 'Bagus banget! Peta konsep respirasi sel & genetikanya bikin cepat paham sebelum ulangan harian.',
-          createdAt: '18 Feb 2026'
-        },
-        {
-          id: 'REV-SEED-102',
-          productId: 'SN-102',
-          buyerEmail: 'rafi.utbk@gmail.com',
-          buyerName: 'Rafi Akbar',
-          rating: 5,
-          comment: 'Trik limit dan trigonometrinya ringkas dan langsung ke inti. Sangat membantu latihan SNBT.',
-          createdAt: '22 Feb 2026'
-        }
-      ],
+      reviews: [],
       chats: [],
       csSessions: []
     };
@@ -4114,8 +3973,25 @@
       qrisCompletedLock: false
     };
 
+    const DEMO_EMAILS = ['nadia.sma12@gmail.com', 'rafi.utbk@gmail.com', 'salsa.smp8@gmail.com', 'bunga.tutor@gmail.com'];
+    const DEMO_ROOM_IDS = ['ROOM-12A', 'ROOM-11B', 'ROOM-10C', 'ROOM-09A'];
+    // Menghapus ulasan & anggota/pesan/target grup contoh dari data lokal. Dipanggil setiap data masuk dari cloud.
+    window.__SN_purgeDemo = function () {
+      const isDemo = (e) => DEMO_EMAILS.indexOf(String(e || '').toLowerCase()) !== -1;
+      window.REVIEWS = (window.REVIEWS || []).filter((r) => !String((r && r.id) || '').startsWith('REV-SEED-'));
+      (window.STUDY_ROOMS || []).forEach((rm) => {
+        if (!rm) return;
+        if (Array.isArray(rm.members)) rm.members = rm.members.filter((m) => !isDemo(m && m.email));
+        if (Array.isArray(rm.targets)) rm.targets = rm.targets.filter((t) => !isDemo(t && t.ownerEmail));
+        if (Array.isArray(rm.messages)) rm.messages = rm.messages.filter((m) => !isDemo(m && m.senderEmail));
+        if (isDemo(rm.creatorEmail)) { rm.creatorEmail = ADMIN_EMAIL; rm.creatorName = 'Admin StudyNotes'; }
+        if (DEMO_ROOM_IDS.indexOf(String(rm.id)) !== -1 && Number(rm.maxMembers) < 36) rm.maxMembers = 36;
+      });
+    };
+
     window.ensureStudyRoomsNormalized = function () {
       if (!Array.isArray(window.STUDY_ROOMS)) window.STUDY_ROOMS = [];
+      window.__SN_purgeDemo();
       window.STUDY_ROOMS.forEach((rm) => {
         if (!Array.isArray(rm.members)) rm.members = [];
         if (!Array.isArray(rm.targets)) rm.targets = [];
@@ -5221,7 +5097,11 @@
       } catch (e) {}
 
       if (window.__SN_CLOUD__ && window.__SN_CLOUD__.ready) {
-        window.__SN_CLOUD__.pushDoc('sn_presence', emailLow, window.__SN_PRESENCE_MAP__[emailLow]);
+        const lp = window.__SN_presenceLastPush || { email: '', online: null, ms: 0 };
+        if (lp.email !== emailLow || lp.online !== Boolean(isOnline) || nowMs - lp.ms >= PRESENCE_MIN_PUSH_MS) {
+          window.__SN_presenceLastPush = { email: emailLow, online: Boolean(isOnline), ms: nowMs };
+          window.__SN_CLOUD__.pushDoc('sn_presence', emailLow, window.__SN_PRESENCE_MAP__[emailLow]);
+        }
       }
       window.refreshAdminPresenceUI();
     };
@@ -5237,10 +5117,14 @@
     };
 
     setInterval(() => {
+      if (document.hidden) return;
       if (state.currentUser && state.currentUser.email) {
         window.updateUserPresence(true);
       }
     }, HEARTBEAT_INTERVAL_MS);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.currentUser && state.currentUser.email) window.updateUserPresence(true);
+    });
 
     window.addEventListener('beforeunload', () => {
       if (state.currentUser && state.currentUser.email) {
@@ -5491,6 +5375,11 @@
     };
 
     function renderProducts() {
+      const heroPriceEl = document.getElementById('heroMinPrice');
+      if (heroPriceEl) {
+        const prices = (window.PRODUCTS || []).map((p) => Number(p.price) || 0).filter((n) => n > 0);
+        if (prices.length) heroPriceEl.textContent = formatRupiah(Math.min.apply(null, prices));
+      }
       const grid = document.getElementById('productsGrid');
       if (!grid) return;
 
@@ -5557,13 +5446,13 @@
                 </div>
                 <span class="text-xs font-display font-bold text-amber-600 inline-flex items-center gap-1 shrink-0">
                   <i data-lucide="star" class="w-3.5 h-3.5 fill-amber-400 text-amber-400"></i>
-                  ${Number(item.rating || 4.9).toFixed(1)}
+                  ${Number(item.rating) > 0 ? Number(item.rating).toFixed(1) : 'Baru'}
                 </span>
               </div>
 
               <div>
                 <h3 class="font-display font-extrabold text-base text-brand-ink leading-snug line-clamp-2">${escapeHtml(item.title)}</h3>
-                <p class="text-[11px] text-slate-500 mt-1">Oleh <strong>${escapeHtml(item.authorName || 'Kreator StudyNotes')}</strong> • ${Number(item.pages || 20)} Hal PDF • ${Number(item.sold || 0)} Terjual</p>
+                <p class="text-[11px] text-slate-500 mt-1">Oleh <strong>${escapeHtml(item.authorName || 'Kreator StudyNotes')}</strong> • ${Number(item.pages || 20)} Hal PDF • ${Number(item.sold || 0) > 0 ? Number(item.sold) + ' Terjual' : 'Baru'}</p>
               </div>
 
               <p class="text-xs text-slate-600 leading-relaxed line-clamp-2">${escapeHtml(item.summary)}</p>
@@ -5818,7 +5707,7 @@
       const summaryEl = document.getElementById('previewReviewsSummary');
       const avgBadge = document.getElementById('previewAvgRatingBadge');
       if (summaryEl) summaryEl.textContent = `${revs.length} ulasan terverifikasi`;
-      if (avgBadge) avgBadge.textContent = `★ ${Number(item.rating || 4.9).toFixed(1)}`;
+      if (avgBadge) avgBadge.textContent = Number(item.rating) > 0 ? `★ ${Number(item.rating).toFixed(1)}` : 'Baru';
 
       const activeUser = getActiveUserRecord();
       const canReview = activeUser && Array.isArray(activeUser.purchasedIds) && activeUser.purchasedIds.includes(productId);
@@ -9722,12 +9611,31 @@
       }
     }
 
+    function bytesToBase64(bytes) {
+      let s = '';
+      const step = 0x8000;
+      for (let i = 0; i < bytes.length; i += step) s += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+      return btoa(s);
+    }
+    // PDF di Firebase Storage: server memberi URL bertanda tangan (hanya untuk pembeli / pemilik / admin).
+    async function fetchPdfBase64FromStorage(item) {
+      const d = await callPdfApi({ action: 'download', productId: item.id });
+      if (!d || !d.url) return null;
+      const resp = await fetch(d.url);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return bytesToBase64(new Uint8Array(await resp.arrayBuffer()));
+    }
+
     // Ambil isi PDF lengkap: IndexedDB (cache) -> server (hanya jika berhak) -> data lama (pdfBase64)
     async function getProductPdfBytes(item) {
       if (!item) return null;
       const meta = item.pdfFile;
       if (meta && meta.fileId) {
         let b64 = await loadPdfLocal(meta.fileId);
+        if (!b64 && meta.storagePath) {
+          try { b64 = await fetchPdfBase64FromStorage(item); } catch (e) { b64 = null; }
+          if (b64) savePdfLocal(meta.fileId, b64);
+        }
         if (!b64 && meta.chunks) {
           try { b64 = await fetchPdfBase64FromServer(item); } catch (e) { b64 = null; }
           if (b64) savePdfLocal(meta.fileId, b64);
@@ -9739,6 +9647,8 @@
     }
 
     const SELLER_PDF_MAX_MB = 15;
+    // true = PDF baru diunggah ke Firebase Storage. Set false jika /api/pdf belum di-patch (lihat PATCH-SERVER.md).
+    const PDF_STORAGE_ENABLED = false;
 
     function handleSellerPdfUpload(event) {
       const input = event.target;
@@ -9832,7 +9742,7 @@
         price,
         pages,
         sold: 0,
-        rating: 5.0,
+        rating: 0,
         authorName: activeUser.name,
         authorEmail: activeUser.email,
         summary,
@@ -9854,8 +9764,19 @@
           const fileId = 'PDF-' + newProduct.id + '-' + Date.now().toString(36);
           const meta = { fileId, name: upl.name, sizeKb: upl.sizeKb, pageCount: upl.pageCount || null, chunks: 0 };
           const savedLocal = await savePdfLocal(fileId, upl.base64);
-          if (window.__SN_CLOUD__ && window.__SN_CLOUD__.ready && window.__SN_CLOUD__.uploadPdfChunks) {
-            meta.chunks = await window.__SN_CLOUD__.uploadPdfChunks(fileId, upl.base64);
+          const cl = window.__SN_CLOUD__;
+          if (cl && cl.ready) {
+            let stored = false;
+            if (PDF_STORAGE_ENABLED && cl.uploadPdfFile) {
+              try {
+                meta.storagePath = await cl.uploadPdfFile(fileId, base64ToBytes(upl.base64));
+                meta.chunks = 0;
+                stored = true;
+              } catch (e) {
+                console.warn('Upload ke Storage gagal, memakai cara lama:', e && e.code);
+              }
+            }
+            if (!stored && cl.uploadPdfChunks) meta.chunks = await cl.uploadPdfChunks(fileId, upl.base64);
           } else if (!savedLocal) {
             throw new Error('Penyimpanan tidak tersedia');
           }
@@ -10105,6 +10026,7 @@
       await cloud.removeDoc('sn_products', productId);
       const meta = target && target.pdfFile;
       if (meta && meta.fileId && meta.chunks && cloud.removePdfChunks) cloud.removePdfChunks(meta.fileId, meta.chunks);
+      if (meta && meta.storagePath && cloud.removePdfFile) cloud.removePdfFile(meta.storagePath);
 
       if (tombOk) {
         showToast('Produk dihapus dari katalog (tersinkron ke cloud).');
@@ -10148,6 +10070,22 @@
       renderNoteRequests();
       renderAdminDashboardBody();
       showToast(`Status usulan diubah menjadi "${newStatus}".`);
+    }
+
+    async function adminPurgeDemoCloud() {
+      if (!window.confirm('Hapus ulasan contoh dan anggota/pesan grup contoh dari cloud? Tindakan ini berlaku untuk semua pengguna.')) return;
+      const cloud = window.__SN_CLOUD__;
+      if (!cloud || !cloud.ready) { showToast('Cloud belum terhubung.'); return; }
+      window.__SN_purgeDemo();
+      let ok = 0;
+      for (const rm of (window.STUDY_ROOMS || [])) {
+        if (await cloud.pushDoc('sn_study_rooms', rm.id, rm)) ok++;
+      }
+      for (const id of ['REV-SEED-101', 'REV-SEED-102']) await cloud.removeDoc('sn_reviews', id);
+      persistStore(true);
+      renderStudyRoomsSection();
+      renderProducts();
+      showToast('Data contoh dibersihkan (' + ok + ' grup diperbarui).');
     }
 
     function adminToggleUserRole(email) {
@@ -10525,6 +10463,7 @@
               <h3 class="font-display font-extrabold text-sm text-brand-ink">Status Sinkronisasi Cloud: ${isLive ? 'Terhubung (Firebase Firestore)' : 'Penyimpanan Lokal Aktif'}</h3>
             </div>
             <p class="text-slate-600 leading-relaxed">Seluruh katalog catatan, transaksi, usulan materi, grup belajar, log kehadiran, dan sesi Live Chat Customer Service otomatis tersimpan dan disinkronkan secara real-time.</p>
+            <button type="button" onclick="adminPurgeDemoCloud()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 font-display font-bold text-xs cursor-pointer">Bersihkan Data Contoh di Cloud</button>
           </div>
         `;
       }
