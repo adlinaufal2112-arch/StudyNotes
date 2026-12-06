@@ -988,6 +988,41 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-brand-yellowSoft selection:text-brand-brown">
+  <!-- Mode Maintenance: tampil otomatis saat kuota Firestore habis -->
+  <div id="serverMaintenanceOverlay" role="alertdialog" aria-modal="true" aria-labelledby="serverMaintenanceTitle" style="display:none;position:fixed;inset:0;z-index:99999;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.92);backdrop-filter:blur(6px);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+    <div style="background:#fff;color:#0f172a;max-width:420px;width:100%;border-radius:24px;padding:28px 24px;text-align:center;box-shadow:0 25px 60px rgba(0,0,0,.35)">
+      <div style="width:56px;height:56px;margin:0 auto 14px;border-radius:18px;background:#fef3c7;display:flex;align-items:center;justify-content:center;font-size:28px">🛠️</div>
+      <h2 id="serverMaintenanceTitle" style="margin:0 0 8px;font-size:20px;font-weight:800">Server Maintenance</h2>
+      <p style="margin:0 0 18px;font-size:14px;line-height:1.55;color:#475569">StudyNotes sedang dalam pemeliharaan sementara. Layanan akan kembali normal sebentar lagi. Terima kasih sudah menunggu.</p>
+      <button type="button" onclick="location.reload()" style="width:100%;padding:12px 16px;border:0;border-radius:16px;background:#16a34a;color:#fff;font-weight:800;font-size:14px;cursor:pointer">Coba Muat Ulang</button>
+      <p style="margin:12px 0 0;font-size:11px;color:#94a3b8">Halaman dicoba muat ulang otomatis setiap 5 menit.</p>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var shown = false;
+      function isQuotaError(e) {
+        if (!e) return false;
+        var code = String(e.code || '');
+        var msg = String(e.message || e.reason || e || '');
+        return code === 'resource-exhausted' || code === 'firestore/resource-exhausted' ||
+          /quota (exceeded|limit)|resource[- ]exhausted/i.test(msg);
+      }
+      function show() {
+        if (shown) return;
+        shown = true;
+        var el = document.getElementById('serverMaintenanceOverlay');
+        if (el) el.style.display = 'flex';
+        try { document.documentElement.style.overflow = 'hidden'; } catch (x) {}
+        setTimeout(function () { location.reload(); }, 5 * 60 * 1000);
+      }
+      window.__SN_checkQuota = function (err) { if (isQuotaError(err)) { show(); return true; } return false; };
+      window.__SN_showMaintenance = show;
+      window.addEventListener('unhandledrejection', function (ev) { window.__SN_checkQuota(ev && ev.reason); });
+      window.addEventListener('error', function (ev) { window.__SN_checkQuota(ev && (ev.error || { message: ev.message })); });
+    })();
+  </script>
+
 
 <!-- ===================================================================== -->
 <!-- WELCOME PAGE (tampil sebelum homepage bila belum login)               -->
@@ -3036,6 +3071,7 @@
     function handleSnapErr(colName) {
       return (err) => {
         if (err && err.code === 'aborted') return;
+        if (window.__SN_checkQuota && window.__SN_checkQuota(err)) return;
         console.warn(`Firestore listener [${colName}]:`, err?.message || err);
         // Ditolak Rules untuk koleksi yang memang dibatasi (mis. pengunjung tamu): bukan masalah koneksi.
         const RESTRICTED = ['sn_users', 'sn_orders', 'sn_withdrawals', 'sn_admin_withdrawals', 'sn_login_logs', 'sn_chats'];
@@ -3140,6 +3176,7 @@
               await setDoc(doc(db, 'artifacts', appId, 'public', 'data', colName, String(docId)), payload, { merge: true });
               return true;
             } catch (err) {
+              if (window.__SN_checkQuota) window.__SN_checkQuota(err);
               console.warn('Cloud push warning:', err?.code || '', err?.message || err);
               window.__SN_LAST_CLOUD_ERROR__ = err;
               return false;
@@ -3154,6 +3191,7 @@
               await setDoc(doc(db, 'artifacts', appId, 'public', 'data', colName, String(docId)), payload, { merge: true });
               return true;
             } catch (err) {
+              if (window.__SN_checkQuota) window.__SN_checkQuota(err);
               console.warn('Cloud append warning:', err?.code || '', err?.message || err);
               window.__SN_LAST_CLOUD_ERROR__ = err;
               return false;
@@ -3165,6 +3203,7 @@
               await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', colName, String(docId)));
               return true;
             } catch (err) {
+              if (window.__SN_checkQuota) window.__SN_checkQuota(err);
               console.error('Gagal hapus di cloud [' + colName + '/' + docId + ']:', err?.code || '', err?.message || err);
               window.__SN_LAST_CLOUD_ERROR__ = err;
               return false;
