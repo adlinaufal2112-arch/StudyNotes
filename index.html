@@ -10214,6 +10214,11 @@
       pill.textContent = String((window.ORDERS || []).filter((o) => orderTimeMs(o) >= startToday.getTime()).length);
     }
 
+    // Satu email dihitung satu pembeli, walau transaksinya berkali-kali
+    function countBuyers(list) {
+      return new Set(list.map((o) => String(o.buyerEmail || o.buyerName || '').trim().toLowerCase()).filter(Boolean)).size;
+    }
+
     function renderAdminOrdersList() {
       const listEl = document.getElementById('adminOrdersList');
       const sumEl = document.getElementById('adminOrdersSummary');
@@ -10224,6 +10229,7 @@
       const tot = (k) => paidRows.reduce((s, o) => s + o[k], 0);
       const card = (label, val, cls) => `<div class="p-3 rounded-xl bg-brand-bg border border-brand-border"><p class="text-[10px] text-slate-500">${label}</p><p class="font-display font-extrabold text-sm ${cls}">${val}</p></div>`;
       sumEl.innerHTML = card('Transaksi', String(paidRows.length), 'text-brand-ink')
+        + card('Total Buyer', String(countBuyers(paidRows)), 'text-brand-ink')
         + card('Total Pembelian', formatRupiah(tot('gross')), 'text-brand-ink')
         + card('Bagian Seller (60%)', formatRupiah(tot('sellerNet')), 'text-slate-700')
         + card('Kas Platform', formatRupiah(tot('platform')), 'text-brand-green');
@@ -10274,19 +10280,93 @@
       renderAdminOrdersList();
     }
 
-    function adminExportOrdersCsv() {
+    function loadExcelJs() {
+      if (window.ExcelJS) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+        el.onload = resolve;
+        el.onerror = () => { el.remove(); reject(new Error('ExcelJS gagal dimuat')); };
+        document.head.appendChild(el);
+      });
+    }
+
+    // Unduhan mutasi pembelian dalam format Excel (warna, garis, dan baris TOTAL)
+    async function adminExportOrdersCsv() {
       const rows = getFilteredAdminOrders();
       if (rows.length === 0) { showToast('Tidak ada data untuk diunduh.'); return; }
-      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const head = ['Waktu', 'ID Pesanan', 'Produk', 'Pembeli', 'Email Pembeli', 'Seller', 'Email Seller', 'Metode', 'Status', 'Total', 'Bagian Seller', 'Kas Platform'];
-      const lines = [head.map(esc).join(',')].concat(rows.map((o) => [o.timeText, o.id, o.product, o.buyerName, o.buyerEmail, o.sellerName, o.sellerEmail, o.method, o.status, o.gross, o.sellerNet, o.platform].map(esc).join(',')));
-      const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `mutasi-pembelian-${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      try {
+        await loadExcelJs();
+        const wb = new ExcelJS.Workbook();
+        const name = `mutasi-pembelian-${new Date().toISOString().slice(0, 10)}`;
+        const ws = wb.addWorksheet(name.slice(0, 31));
+        const head = ['Waktu', 'ID Pesanan', 'Produk', 'Pembeli', 'Email Pembeli', 'Seller', 'Email Seller', 'Metode', 'Status', 'Total', 'Bagian Seller', 'Kas Platform'];
+        const widths = [21.3, 26.4, 69.6, 24.9, 35, 20, 27.3, 40.4, 12.7, 14.9, 16, 14.7];
+        widths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+        const solid = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+        const thin = { style: 'thin' };
+        const box = { top: thin, left: thin, bottom: thin, right: thin };
+        const rupiah = '_-"Rp"* #,##0.00_-;\\-"Rp"* #,##0.00_-;_-"Rp"* "-"??_-;_-@_-';
+        const style = (cell) => { cell.font = { name: 'Calibri', size: 11 }; cell.border = box; cell.alignment = { vertical: 'middle' }; };
+
+        ws.addRow(head).eachCell((cell) => {
+          style(cell);
+          cell.fill = solid('FFFFFF00');
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        });
+        rows.forEach((o) => {
+          const row = ws.addRow([o.timeText, o.id, o.product, o.buyerName, o.buyerEmail, o.sellerName, o.sellerEmail, o.method, o.status].map((v) => String(v ?? ''))
+            .concat([o.gross, o.sellerNet, o.platform].map((v) => Number(v) || 0)));
+          for (let c = 1; c <= 12; c++) {
+            const cell = row.getCell(c);
+            style(cell);
+            if (c >= 10) cell.numFmt = rupiah;
+          }
+          if (String(o.status).toLowerCase() === 'paid') row.getCell(9).fill = solid('FF92D050');
+        });
+
+        // Baris TOTAL setinggi 2 baris
+        const last = rows.length + 1;
+        const top = last + 1;
+        const totals = [
+          ['I', 'TOTAL', 'FF00B0F0'],
+          ['J', 'gross', 'FFBF9000'],
+          ['K', 'sellerNet', 'FFD9D9D9'],
+          ['L', 'platform', 'FFADB9CA']
+        ];
+        totals.forEach(([col, key, color]) => {
+          ws.mergeCells(`${col}${top}:${col}${top + 1}`);
+          const cell = ws.getCell(`${col}${top}`);
+          style(cell);
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
+          cell.fill = solid(color);
+          if (col === 'I') { cell.value = key; return; }
+          cell.value = { formula: `SUM(${col}2:${col}${last})`, result: rows.reduce((t, o) => t + (Number(o[key]) || 0), 0) };
+          cell.numFmt = rupiah;
+        });
+
+        // Jumlah pembeli unik (tanpa pesanan refund/batal)
+        const buyers = countBuyers(rows.filter((o) => !['refund', 'refunded', 'cancel', 'expire', 'deny', 'failed'].includes(o.status)));
+        [['D', 'TOTAL BUYER', 'FF00B0F0'], ['E', buyers, 'FFD9D9D9']].forEach(([col, value, color]) => {
+          ws.mergeCells(`${col}${top}:${col}${top + 1}`);
+          const cell = ws.getCell(`${col}${top}`);
+          style(cell);
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
+          cell.fill = solid(color);
+          cell.value = value;
+        });
+
+        const blob = new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name + '.xlsx';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (e) {
+        console.warn(e);
+        showToast('Gagal membuat file Excel. Cek koneksi lalu coba lagi.');
+      }
     }
 
     function renderAdminDashboardBody() {
@@ -10329,7 +10409,7 @@
                 <p class="text-[11px] text-slate-500">Pesanan lunas yang dicatat server dari Midtrans. Data diperbarui otomatis.</p>
               </div>
               <button type="button" onclick="adminExportOrdersCsv()" class="px-3 py-1.5 rounded-xl bg-white border border-brand-border hover:bg-brand-bg text-slate-700 font-display font-bold text-[11px] cursor-pointer inline-flex items-center gap-1.5">
-                <i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh CSV
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh Excel
               </button>
             </div>
             <div class="flex flex-col sm:flex-row gap-2">
@@ -10338,7 +10418,7 @@
                 ${periods.map(([k, label]) => `<button type="button" data-orderperiod="${k}" onclick="adminSetOrderFilter('period', '${k}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-display font-bold cursor-pointer whitespace-nowrap ${f.period === k ? 'bg-brand-ink text-white' : 'bg-white border border-brand-border text-slate-600'}">${label}</button>`).join('')}
               </div>
             </div>
-            <div id="adminOrdersSummary" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+            <div id="adminOrdersSummary" class="grid grid-cols-2 sm:grid-cols-5 gap-2"></div>
             <div id="adminOrdersList" class="space-y-2"></div>
           </div>
         `;
