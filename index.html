@@ -2559,7 +2559,7 @@
           <!-- Optional Referral Code Input for New Accounts -->
           <div id="registerReferralField" class="hidden space-y-1">
             <label class="block text-xs font-semibold text-slate-700">Kode Referral Teman (Opsional • Diskon 5%)</label>
-            <input type="text" id="authReferralInput" oninput="validateRegistrationReferral(this.value)" placeholder="Contoh: SN-BUNG26" class="w-full px-3.5 py-2.5 rounded-2xl bg-brand-bg border border-brand-border text-xs uppercase font-display font-bold focus:outline-none focus:bg-white focus:border-brand-green">
+            <input type="text" id="authReferralInput" oninput="validateRegistrationReferral(this.value)" placeholder="Masukkan kode referral" class="w-full px-3.5 py-2.5 rounded-2xl bg-brand-bg border border-brand-border text-xs uppercase font-display font-bold focus:outline-none focus:bg-white focus:border-brand-green">
             <p id="referralValidationHint" class="text-[11px] text-slate-400">Masukkan kode referral teman untuk mendapat diskon 5% pada pembelian pertama!</p>
           </div>
 
@@ -4132,7 +4132,7 @@
         return 'Kamu bisa menjadi Seller / Kreator StudyNotes dengan komisi 60% dari setiap penjualan! Klik tombol hijau "Pengajuan Seller" atau hubungi WhatsApp Admin di 082321668663 dengan mengirimkan contoh 1 catatan PDF buatanmu. Setelah diverifikasi Admin, menu "Dashboard Seller (60%)" akan aktif di profilmu.';
       }
       if (q.includes('promo') || q.includes('utbk2027') || q.includes('referral') || q.includes('diskon') || q.includes('5%')) {
-        return 'Ada 2 jenis potongan harga yang bisa kamu gunakan:\n• Kode Promo UTBK2027: diskon langsung 15% khusus produk kategori UTBK saat dimasukkan di kolom kode promo Keranjang.\n• Kode Referral Teman: diskon 5% untuk 1x pembelian pertama jika mendaftar menggunakan kode referral teman (contoh: SN-BUNG26). Kode referral pribadimu ada di menu profil kanan atas!';
+        return 'Ada 2 jenis potongan harga yang bisa kamu gunakan:\n• Kode Promo UTBK2027: diskon langsung 15% khusus produk kategori UTBK saat dimasukkan di kolom kode promo Keranjang.\n• Kode Referral Teman: diskon 5% untuk 1x pembelian pertama jika mendaftar menggunakan kode referral teman. Kode referral pribadimu ada di menu profil kanan atas!';
       }
       if (q.includes('qris') || q.includes('bayar') || q.includes('gagal') || q.includes('kendala') || q.includes('error')) {
         return `Jika pembayaran QRIS sudah dilakukan namun modul belum muncul di Study Dashboard, silakan:\n1. Pastikan pembayaran di jendela Midtrans sudah berstatus berhasil (bukan hanya menunggu).\n2. Segarkan halaman atau cek menu "Pustaka PDF Saya".\n3. Tim Admin CS juga sudah menerima tiket bantuanmu (${sessionObj.ticketCode}) dan siap membantu langsung via tombol "Lanjut ke WA CS" di atas.`;
