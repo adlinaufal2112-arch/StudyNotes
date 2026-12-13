@@ -2365,6 +2365,7 @@
 
           <!-- Send Form -->
           <form id="chatSendForm" onsubmit="handleSendChatMessage(event)" class="p-2.5 sm:p-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:pb-3 border-t border-brand-border bg-white flex items-center gap-2">
+            <button type="button" onclick="SNPhoto.pick('seller','camera')" title="Ambil foto dari kamera" aria-label="Ambil foto dari kamera" class="p-2 rounded-xl text-slate-500 hover:text-brand-green hover:bg-brand-bg shrink-0 cursor-pointer"><i data-lucide="camera" class="w-5 h-5"></i></button><button type="button" onclick="SNPhoto.pick('seller','gallery')" title="Kirim foto dari galeri" aria-label="Kirim foto dari galeri" class="p-2 rounded-xl text-slate-500 hover:text-brand-green hover:bg-brand-bg shrink-0 cursor-pointer"><i data-lucide="image" class="w-5 h-5"></i></button>
             <input type="text" id="chatMessageInput" required autocomplete="off" oninput="SNChat.onTyping(SNChat.sellerCtx(state.activeChatThreadId), this.value)" onblur="SNChat.stopTyping(SNChat.sellerCtx(state.activeChatThreadId))" placeholder="Tulis pesan untuk seller..." class="flex-1 min-w-0 bg-brand-bg border border-brand-border rounded-2xl px-4 py-2.5 text-base sm:text-sm text-brand-ink placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-brand-green">
             <button type="submit" aria-label="Kirim" onmousedown="event.preventDefault()" class="px-3.5 sm:px-4 py-2.5 rounded-2xl bg-brand-green hover:bg-brand-greenHover text-white font-display font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 transition shrink-0 cursor-pointer">
               <span class="hidden sm:inline">Kirim</span>
@@ -3232,6 +3233,10 @@
               parts.push(snap.data().data || '');
             }
             return parts.join('');
+          },
+          getChatPhoto: async (photoId) => {
+            const snap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sn_chat_photos', String(photoId)));
+            return snap.exists() ? snap.data().data || '' : '';
           },
           uploadPdfFile: async (fileId, bytes) => {
             const path = 'pdf_files/' + fileId + '.pdf';
@@ -7727,7 +7732,13 @@
       const input = document.getElementById('groupChatMessageInput');
       const text = (input?.value || '').trim();
       if (!text) return;
+      if (sendGroupMessage(roomId, text)) {
+        input.value = '';
+        input.focus({ preventScroll: true });
+      }
+    }
 
+    function sendGroupMessage(roomId, text, extra) {
       const room = (window.STUDY_ROOMS || []).find((r) => String(r.id) === String(roomId));
       if (!room || room.deleted) return;
       const actor = getCurrentActorInfo();
@@ -7741,14 +7752,11 @@
         senderBadge: room.classLevel || '',
         text,
         time: formatShortClock(now),
-        createdAtMs: now
+        createdAtMs: now,
+        ...(extra || {})
       };
       room.messages.push(msg);
 
-      if (input) {
-        input.value = '';
-        input.focus({ preventScroll: true });
-      }
       SNChat.stopTyping(SNChat.roomCtx(room.id));
       persistStore(true);
       const cloud = window.__SN_CLOUD__;
@@ -7761,6 +7769,7 @@
         if (window.SNNotify && promise && promise.then) promise.then((ok) => { if (ok) window.SNNotify.notifyPeers('room', room.id, msg.text); });
       }
       window.renderGroupChatFeed(true);
+      return true;
     }
 
     // Hanya admin atau pembuat grup yang boleh menghapus grup
@@ -7908,6 +7917,7 @@
 
       const composer = isMember ? `
         <form onsubmit="handleSendGroupChatMessage(event, '${rid}')" class="wa-footer wa-composer flex items-center gap-2 px-3 py-2.5 shrink-0">
+          <button type="button" onclick="SNPhoto.pick('room','camera')" title="Ambil foto dari kamera" aria-label="Ambil foto dari kamera" class="w-9 h-11 rounded-full text-slate-500 hover:text-[#00A884] flex items-center justify-center shrink-0 cursor-pointer"><i data-lucide="camera" class="w-5 h-5"></i></button><button type="button" onclick="SNPhoto.pick('room','gallery')" title="Kirim foto dari galeri" aria-label="Kirim foto dari galeri" class="w-9 h-11 rounded-full text-slate-500 hover:text-[#00A884] flex items-center justify-center shrink-0 cursor-pointer"><i data-lucide="image" class="w-5 h-5"></i></button>
           <input type="text" id="groupChatMessageInput" required autocomplete="off" placeholder="Ketik pesan" oninput="SNChat.onTyping(SNChat.roomCtx('${rid}'), this.value)" onblur="SNChat.stopTyping(SNChat.roomCtx('${rid}'))" class="flex-1 min-w-0 bg-white border border-white rounded-full px-4 py-2.5 text-base sm:text-sm text-slate-800 focus:outline-none">
           <button type="submit" aria-label="Kirim" onmousedown="event.preventDefault()" class="w-11 h-11 rounded-full bg-[#00A884] hover:bg-[#008F6F] text-white flex items-center justify-center cursor-pointer shrink-0">
             <i data-lucide="send" class="w-5 h-5"></i>
@@ -8055,7 +8065,7 @@
             <div class="flex ${mine ? 'justify-end' : 'justify-start'} ${first ? 'pt-1' : ''}">
               <div class="max-w-[82%] px-2.5 pt-1.5 pb-1 text-[13px] leading-snug shadow-[0_1px_0.5px_rgba(11,20,26,.13)] ${bubbleShape} ${mine ? 'sn-bubble-mine wa-bubble-out' : 'wa-bubble-in'}">
                 ${mine || !first ? '' : `<p class="font-display font-extrabold text-[11px] mb-0.5" style="color:${senderColor(email)}">${escapeHtml(m.senderName)}</p>`}
-                <p class="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">${escapeHtml(m.text)}</p>
+                ${m.photoId ? SNPhoto.html(m) : ''}${m.photoId && m.text === SNPhoto.LABEL ? '' : `<p class="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">${escapeHtml(m.text)}</p>`}
                 <span class="flex items-center justify-end gap-0.5 text-[10px] text-[#667781] -mt-0.5">
                   ${escapeHtml(m.time || '')}${mine ? SNChat.ticksHtml(SNChat.statusOf(ctx, m, others)) : ''}
                 </span>
@@ -9414,7 +9424,7 @@
             return `
             <div class="flex flex-col ${mine ? 'items-end' : 'items-start'}">
               <div class="max-w-[85%] sm:max-w-[82%] px-3.5 py-2 rounded-2xl text-[13px] sm:text-xs leading-relaxed ${mine ? 'sn-bubble-mine bg-brand-green text-white rounded-br-md' : 'bg-white border border-brand-border text-brand-ink rounded-bl-md'}">
-                <p class="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">${escapeHtml(m.text)}</p>
+                ${m.photoId ? SNPhoto.html(m) : ''}${m.photoId && m.text === SNPhoto.LABEL ? '' : `<p class="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">${escapeHtml(m.text)}</p>`}
                 <span class="flex items-center justify-end gap-0.5 text-[9px] opacity-80 mt-1">${escapeHtml(m.time || '')}${mine ? SNChat.ticksHtml(SNChat.statusOf(ctx, m, [partner.email])) : ''}</span>
               </div>
             </div>`;
@@ -9443,8 +9453,8 @@
       sendChatTextMessage(text);
     }
 
-    function sendChatTextMessage(text) {
-      const thread = (window.CHATS || []).find((t) => t.threadId === state.activeChatThreadId);
+    function sendChatTextMessage(text, extra, threadId) {
+      const thread = (window.CHATS || []).find((t) => t.threadId === (threadId || state.activeChatThreadId));
       if (!thread) return;
       const actor = getCurrentActorInfo();
       const pp = SNChat.threadParticipants(thread);
@@ -9460,7 +9470,8 @@
         senderEmail: actor.email,
         text,
         time: formatShortClock(now),
-        createdAtMs: now
+        createdAtMs: now,
+        ...(extra || {})
       };
       if (!Array.isArray(thread.messages)) thread.messages = [];
       thread.messages.push(msg);
@@ -10701,6 +10712,154 @@
         if (isLoggedIn()) hideWelcome();
         if (window.lucide) lucide.createIcons();
       });
+    })();
+  </script>
+
+  <!-- KIRIM FOTO DI CHAT GRUP & CHAT SELLER -->
+  <script>
+    window.SNPhoto = (function () {
+      const LABEL = '📷 Foto';
+      const MAX_CHARS = 600000; // aman di bawah batas 1 MB per dokumen Firestore
+      const cache = {};
+      const loading = {};
+
+      function pick(kind, source) {
+        const targetId = kind === 'room' ? state.activeStudyRoomId : state.activeChatThreadId;
+        if (!targetId) return;
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        if (source === 'camera') input.setAttribute('capture', 'environment');
+        input.style.display = 'none';
+        input.onchange = async () => {
+          const file = input.files && input.files[0];
+          input.remove();
+          if (!file) return;
+          try { preview(kind, targetId, await compress(file)); }
+          catch (e) { showToast('Foto tidak bisa dibaca. Coba foto lain (JPG/PNG).'); }
+        };
+        document.body.appendChild(input);
+        input.click();
+      }
+
+      // Perkecil foto sebelum dikirim
+      function compress(file) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+          img.onload = () => {
+            let side = 1280, quality = 0.8, data = '', w = 0, h = 0;
+            do {
+              const scale = Math.min(1, side / Math.max(img.width, img.height));
+              w = Math.max(1, Math.round(img.width * scale));
+              h = Math.max(1, Math.round(img.height * scale));
+              const c = document.createElement('canvas');
+              c.width = w; c.height = h;
+              const g = c.getContext('2d');
+              g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+              g.drawImage(img, 0, 0, w, h);
+              data = c.toDataURL('image/jpeg', quality);
+              side = Math.round(side * 0.8); quality = Math.max(0.5, quality - 0.08);
+            } while (data.length > MAX_CHARS && side > 300);
+            URL.revokeObjectURL(url);
+            resolve({ data, w, h });
+          };
+          img.src = url;
+        });
+      }
+
+      function overlay(inner) {
+        const el = document.createElement('div');
+        el.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px';
+        el.setAttribute('role', 'dialog');
+        el.innerHTML = inner;
+        document.body.appendChild(el);
+        return el;
+      }
+
+      function preview(kind, targetId, photo) {
+        const el = overlay(
+          '<img alt="Pratinjau foto" style="max-width:100%;min-height:0;flex:0 1 auto;border-radius:12px">' +
+          '<input type="text" maxlength="500" placeholder="Tambah keterangan (opsional)" style="width:100%;max-width:420px;padding:10px 16px;border-radius:999px;font-size:16px;color:#0f172a;background:#fff">' +
+          '<div style="display:flex;gap:10px"><button type="button" data-a="cancel" style="padding:10px 22px;border-radius:999px;background:#475569;color:#fff;font-weight:700">Batal</button>' +
+          '<button type="button" data-a="send" style="padding:10px 22px;border-radius:999px;background:#00A884;color:#fff;font-weight:700">Kirim foto</button></div>');
+        el.querySelector('img').src = photo.data;
+        el.querySelector('[data-a="cancel"]').onclick = () => el.remove();
+        const btn = el.querySelector('[data-a="send"]');
+        btn.onclick = async () => {
+          btn.disabled = true;
+          btn.textContent = 'Mengirim...';
+          const ok = await send(kind, targetId, photo, el.querySelector('input').value.trim());
+          if (ok) el.remove();
+          else { btn.disabled = false; btn.textContent = 'Coba kirim lagi'; }
+        };
+      }
+
+      async function send(kind, targetId, photo, caption) {
+        const actor = getCurrentActorInfo();
+        const photoId = SNChat.newId('PHOTO');
+        const doc = { photoId, data: photo.data, senderEmail: actor.email, createdAtMs: Date.now() };
+        if (kind === 'room') {
+          const room = (window.STUDY_ROOMS || []).find((r) => String(r.id) === String(targetId));
+          if (!room || room.deleted || !isRoomMember(room, actor.email)) { showToast('Gabung ke grup dulu untuk mengirim foto.'); return false; }
+          doc.roomId = String(targetId);
+        } else {
+          const thread = (window.CHATS || []).find((t) => t.threadId === targetId);
+          if (!thread) return false;
+          const pp = SNChat.threadParticipants(thread);
+          doc.threadId = targetId;
+          doc.buyerEmail = pp.buyer;
+          doc.sellerEmail = pp.seller;
+        }
+        // Unggah foto dulu; pesan baru dikirim kalau unggahan berhasil
+        const cloud = window.__SN_CLOUD__;
+        if (cloud && cloud.ready) {
+          const ok = await cloud.pushDoc('sn_chat_photos', photoId, doc);
+          if (!ok) { showToast('Foto gagal diunggah. Cek koneksi atau aturan Firestore.'); return false; }
+        }
+        cache[photoId] = photo.data;
+        const extra = { photoId, photoW: photo.w, photoH: photo.h };
+        if (kind === 'room') return Boolean(sendGroupMessage(targetId, caption || LABEL, extra));
+        sendChatTextMessage(caption || LABEL, extra, targetId);
+        return true;
+      }
+
+      function html(m) {
+        const id = String(m.photoId).replace(/[^\w-]/g, '');
+        const w = Number(m.photoW) || 4, h = Number(m.photoH) || 3;
+        const box = 'display:block;width:' + Math.round(Math.min(220, 260 * w / h)) + 'px;max-width:100%;aspect-ratio:' + w + '/' + h + ';object-fit:cover;border-radius:8px;margin:2px 0 4px';
+        const data = cache[id];
+        if (data && data.indexOf('data:image/') === 0) {
+          return '<img data-photo="' + id + '" src="' + escapeHtml(data) + '" alt="Foto" onclick="SNPhoto.view(\'' + id + '\')" style="' + box + ';cursor:zoom-in">';
+        }
+        load(id);
+        return '<span data-photo="' + id + '" style="' + box + ';background:rgba(100,116,139,.25);text-align:center;font-size:11px;padding-top:12px">' + (data === '' ? 'Foto tidak tersedia' : 'Memuat foto...') + '</span>';
+      }
+
+      async function load(id) {
+        const cloud = window.__SN_CLOUD__;
+        if (loading[id] || cache[id] !== undefined || !cloud || !cloud.ready) return;
+        loading[id] = true;
+        try {
+          cache[id] = await cloud.getChatPhoto(id);
+          if (document.getElementById('groupChatFeed')) window.renderGroupChatFeed();
+          const modal = document.getElementById('sellerChatModal');
+          if (modal && !modal.classList.contains('hidden')) window.renderSellerChatModal();
+        } catch (e) {
+          console.warn('Gagal memuat foto:', e && e.code);
+        }
+        loading[id] = false;
+      }
+
+      function view(id) {
+        if (!cache[id]) return;
+        const el = overlay('<img alt="Foto" style="max-width:100%;max-height:100%;object-fit:contain"><span style="color:#cbd5e1;font-size:12px">Ketuk untuk menutup</span>');
+        el.querySelector('img').src = cache[id];
+        el.onclick = () => el.remove();
+      }
+
+      return { LABEL, pick, html, view };
     })();
   </script>
 </body>
