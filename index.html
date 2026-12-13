@@ -4544,6 +4544,49 @@
       document.body.removeChild(ta);
     }
 
+    const INVITE_KEY = 'studynotes_invite_ref';
+
+    function getInviteReferral() {
+      let code = new URLSearchParams(location.search).get('ref') || '';
+      if (!code) { try { code = localStorage.getItem(INVITE_KEY) || ''; } catch (e) {} }
+      code = code.trim().toUpperCase();
+      return /^SN-[A-Z0-9]{2,12}$/.test(code) ? code : '';
+    }
+
+    function fillInviteReferral() {
+      const input = document.getElementById('authReferralInput');
+      const code = getInviteReferral();
+      if (!input || !code || input.value) return;
+      input.value = code;
+      const hint = document.getElementById('referralValidationHint');
+      if (hint) hint.textContent = 'Kode referral dari link undangan sudah terisi otomatis.';
+    }
+
+    async function shareReferralLink(code) {
+      if (!code) return;
+      const base = location.protocol.startsWith('http') ? location.origin + '/' : location.href.split(/[?#]/)[0];
+      const url = base + '?ref=' + encodeURIComponent(code);
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'StudyNotes', text: 'Yuk daftar StudyNotes lewat link undanganku, dapat diskon 5% untuk pembelian pertama.', url });
+          return;
+        } catch (e) {
+          if (e && e.name === 'AbortError') return;
+        }
+      }
+      copyTextToClipboardSafe(url);
+      showToast('Link undangan berhasil disalin!');
+    }
+
+    // Dibuka dari link undangan: simpan kodenya, lalu buka form daftar jika belum login
+    window.addEventListener('load', () => {
+      if (!new URLSearchParams(location.search).get('ref')) return;
+      const code = getInviteReferral();
+      if (!code) return;
+      try { localStorage.setItem(INVITE_KEY, code); } catch (e) {}
+      setTimeout(() => { if (!state.currentUser) openAuthModal('register'); }, 600);
+    });
+
     function copyPromoCode() {
       copyTextToClipboardSafe('UTBK2027');
       const actor = getCurrentActorInfo();
@@ -6614,14 +6657,18 @@
           <button type="button" onclick="copyReferralCode('${escapeHtml(myCode)}')" class="px-3.5 py-2 rounded-xl bg-brand-ink text-white font-display font-bold text-xs cursor-pointer">
             Salin Kode
           </button>
+          <button type="button" onclick="shareReferralLink('${escapeHtml(myCode)}')" class="px-3.5 py-2 rounded-xl bg-brand-green text-white font-display font-bold text-xs cursor-pointer">
+            Bagikan Link
+          </button>
         </div>
         <div class="space-y-2">
           <h4 class="font-display font-extrabold text-xs text-brand-ink">Teman yang Menggunakan Kodemu (${invited.length})</h4>
+          <p class="text-[11px] text-slate-500">✅ = sudah beli catatan</p>
           ${invited.length === 0
             ? `<p class="text-xs text-slate-500">Belum ada teman yang mendaftar dengan kode referralmu.</p>`
             : invited.map((u) => `
               <div class="p-3 rounded-2xl bg-brand-bg border border-brand-border flex items-center justify-between text-xs">
-                <span class="font-display font-bold text-brand-ink">${escapeHtml(u.name)}</span>
+                <span class="font-display font-bold text-brand-ink">${escapeHtml(u.name)}${(u.purchasedIds || []).length || u.referralDiscountUsed ? ' <span title="Sudah beli catatan" aria-label="Sudah beli catatan">✅</span>' : ''}</span>
                 <span class="text-[11px] text-slate-400">${escapeHtml(u.joinedAt || '')}</span>
               </div>
             `).join('')}
@@ -6737,6 +6784,7 @@
                 <div class="mt-1.5 flex items-center justify-between px-2.5 py-1 rounded-xl bg-brand-yellowSoft/80 text-brand-brown font-display font-bold text-[10px]">
                   <span>Ref: ${escapeHtml(activeUser.referralCode || 'SN-USER')}</span>
                   <button type="button" onclick="copyReferralCode('${escapeHtml(activeUser.referralCode || '')}')" class="underline cursor-pointer">Salin</button>
+                  <button type="button" onclick="shareReferralLink('${escapeHtml(activeUser.referralCode || '')}')" class="underline cursor-pointer">Bagikan link</button>
                 </div>
               </div>
               <button type="button" onclick="toggleProfileDropdown(false); navigateToPage('dashboard')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-brand-bg font-semibold flex items-center gap-2 cursor-pointer">
@@ -6839,6 +6887,7 @@
       document.getElementById('registerNameField').classList.toggle('hidden', !isReg);
       document.getElementById('registerGradeLevelField').classList.toggle('hidden', !isReg);
       document.getElementById('registerReferralField').classList.toggle('hidden', !isReg);
+      if (isReg) fillInviteReferral();
       backToCredentialsStep();
     }
 
@@ -7240,6 +7289,7 @@
           gradeLevel: p.gradeLevel, referral: p.referral, code
         });
         if (!r.ok) { showToast(otpErrorMessage(r)); return; }
+        try { localStorage.removeItem('studynotes_invite_ref'); } catch (e) {}
         try {
           await window.__SN_AUTH__.signIn(p.email, p.password);
         } catch (e) {
@@ -9184,7 +9234,8 @@
             '<div style="min-width:0"><div class="sn-pf-name">' + esc(u.name) + '</div><div class="sn-pf-mail">' + esc(u.email) + '</div>' +
             '<span class="sn-pf-role">' + roleLabel + '</span></div></div>' +
             '<div class="sn-pf-ref"><span>Kode referral: ' + esc(code) + '</span>' +
-            '<button type="button" onclick="copyReferralCode(\'' + esc(u.referralCode || '') + '\')">Salin</button></div>' +
+            '<button type="button" onclick="copyReferralCode(\'' + esc(u.referralCode || '') + '\')">Salin</button>' +
+            '<button type="button" onclick="shareReferralLink(\'' + esc(u.referralCode || '') + '\')">Bagikan link</button></div>' +
           '</div>' +
           '<div class="sn-pf-card"><div class="sn-pf-h">Akun saya</div>' +
             row('graduation-cap', 'Study Dashboard Saya', "navigateToPage('dashboard')") +
@@ -10431,7 +10482,7 @@
             <div>
               <h3 class="font-display font-extrabold text-sm text-brand-ink">Kehadiran Pengguna Real-Time</h3>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-                ${(window.USERS || []).map((u) => {
+                ${(window.USERS || []).slice().sort((a, b) => (isUserCurrentlyOnline(b) - isUserCurrentlyOnline(a)) || (Number(b.lastSeenMs || 0) - Number(a.lastSeenMs || 0))).map((u) => {
                   const online = isUserCurrentlyOnline(u);
                   return `
                     <div class="p-3 rounded-xl bg-brand-bg border border-brand-border flex items-center justify-between text-xs">
