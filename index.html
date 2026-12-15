@@ -3381,6 +3381,7 @@
           if (typeof window.updateShortcutCounters === 'function') window.updateShortcutCounters();
         });
         bindCol('sn_orders', 'id', 'ORDERS', () => {
+          if (window.SNNotify && window.SNNotify.scanOrders) window.SNNotify.scanOrders();
           if (typeof window.refreshWalletMutationsUI === 'function') window.refreshWalletMutationsUI();
           if (typeof window.renderStudyDashboard === 'function') window.renderStudyDashboard();
         });
@@ -8518,8 +8519,36 @@
       }
       ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => window.addEventListener(ev, unlockAudio, { passive: true }));
 
-      function playSound() {
+      const VOICE_LINES = {
+        order: 'YEAY, PESANAN MU ADA YANG BELI NIH!',
+        seller: 'SELLER UDAH BALAS PESANMU!',
+        buyer: 'PEMBELI UDAH BALAS PESANMU!'
+      };
+      let lastVoice = { kind: '', ms: 0 };
+
+      // Membacakan kalimat notifikasi dengan suara bahasa Indonesia bawaan perangkat
+      function speak(kind) {
+        const text = VOICE_LINES[kind];
+        if (!text || !('speechSynthesis' in window)) return;
+        const now = Date.now();
+        if (lastVoice.kind === kind && now - lastVoice.ms < 4000) return;
+        lastVoice = { kind, ms: now };
+        try {
+          const u = new SpeechSynthesisUtterance(text.toLowerCase().replace(/^./, (c) => c.toUpperCase()));
+          u.lang = 'id-ID';
+          u.rate = 1.05;
+          u.pitch = 1.15;
+          u.volume = 1;
+          const v = (speechSynthesis.getVoices() || []).find((x) => /^id[-_]/i.test(x.lang));
+          if (v) u.voice = v;
+          speechSynthesis.cancel();
+          setTimeout(() => { try { speechSynthesis.speak(u); } catch (e) {} }, 500);
+        } catch (e) {}
+      }
+
+      function playSound(kind) {
         if (!pref.sound) return;
+        if (kind) speak(kind);
         try {
           unlockAudio();
           if (!audioCtx || audioCtx.state !== 'running') return;
@@ -8715,7 +8744,34 @@
         } else if (!pushActive) {
           systemNotify(title, body, it.ctx);
         }
-        playSound();
+        let voice = '';
+        if (it.kind === 'chat' && it.t) {
+          const pp = SNChat.threadParticipants(it.t);
+          voice = SNChat.threadMsgSender(it.t, m) === pp.seller ? 'seller' : 'buyer';
+        }
+        playSound(voice);
+        vibrate();
+      }
+
+      // Pesanan baru masuk untuk seller yang sedang membuka StudyNotes
+      function scanOrders() {
+        const m = me();
+        if (!m || !loggedIn()) return;
+        let fresh = null;
+        (window.ORDERS || []).forEach((o) => {
+          if (String(o.sellerEmail || '').toLowerCase() !== m) return;
+          const status = String(o.status || o.transactionStatus || 'paid').toLowerCase();
+          if (['refund', 'refunded', 'cancel', 'expire', 'deny', 'failed', 'pending'].includes(status)) return;
+          const ms = Number(o.createdAtMs || o.paidAtMs || 0);
+          const key = m + '|ord:' + String(o.id || o.orderId || '');
+          if (!ms || ms <= startMs || key in seen) return;
+          seen[key] = ms;
+          fresh = o;
+        });
+        if (!fresh) return;
+        save(SEEN_KEY, seen);
+        showPopup({ title: 'Yeay, ada yang beli!', body: (fresh.productTitle || fresh.title || 'Catatanmu') + (fresh.buyerName ? ' dibeli ' + fresh.buyerName : ' baru saja dibeli') });
+        playSound('order');
         vibrate();
       }
 
@@ -8725,7 +8781,7 @@
         if (!m || !loggedIn()) { renderTabBadge(); return; }
         const items = [];
         SNChat.myThreads().forEach((t) => items.push({
-          kind: 'chat', id: t.threadId, ctx: SNChat.sellerCtx(t.threadId), msgs: t.messages || [],
+          kind: 'chat', t, id: t.threadId, ctx: SNChat.sellerCtx(t.threadId), msgs: t.messages || [],
           senderOf: (x) => SNChat.threadMsgSender(t, x), name: t.productTitle || 'Chat'
         }));
         (window.STUDY_ROOMS || []).forEach((r) => {
@@ -8879,14 +8935,14 @@
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('message', (e) => {
           if (e.data && e.data.type === 'sn-open' && e.data.ctx) openCtx(e.data.ctx);
-          if (e.data && e.data.type === 'sn-push') { playSound(); showPopup({ title: e.data.title, body: e.data.body, ctx: e.data.ctx }); }
+          if (e.data && e.data.type === 'sn-push') { playSound(/beli|pesanan/i.test(String(e.data.title || '') + ' ' + String(e.data.body || '')) ? 'order' : ''); showPopup({ title: e.data.title, body: e.data.body, ctx: e.data.ctx }); }
         });
         window.addEventListener('load', () => { ensureSW(); });
       }
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { renderTabBadge(); try { SNChat.markReadVisible(); } catch (e) {} } });
       setInterval(() => { renderTabBadge(); tryPendingOpen(); }, 4000);
 
-      return { scan, renderTabBadge, renderButtons, unreadInfo, toggleSound, enable, syncSubscription, beforeLogout, notifyPeers, notifyEvent, maybePrompt, openCtx, playSound };
+      return { scan, scanOrders, renderTabBadge, renderButtons, unreadInfo, toggleSound, enable, syncSubscription, beforeLogout, notifyPeers, notifyEvent, maybePrompt, openCtx, playSound };
     })();
 
     // =========================================================================
