@@ -3386,6 +3386,7 @@
           if (typeof window.renderStudyDashboard === 'function') window.renderStudyDashboard();
         });
         bindCol('sn_withdrawals', 'id', 'WITHDRAWALS', () => {
+          if (window.SNNotify && window.SNNotify.scanWithdrawals) window.SNNotify.scanWithdrawals();
           if (typeof window.refreshWalletMutationsUI === 'function') window.refreshWalletMutationsUI();
         });
         bindCol('sn_admin_withdrawals', 'id', 'ADMIN_WITHDRAWALS', () => {
@@ -8616,7 +8617,11 @@
         }
         return h;
       }
+      let lastPopup = { k: '', ms: 0 };
       function showPopup(o) {
+        const pk = String(o.title) + '|' + String(o.body);
+        if (pk === lastPopup.k && Date.now() - lastPopup.ms < 5000) return;
+        lastPopup = { k: pk, ms: Date.now() };
         const card = document.createElement('div');
         card.setAttribute('role', 'alert');
         card.style.cssText = 'pointer-events:auto;cursor:pointer;width:100%;max-width:340px;background:#0f172a;color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);display:flex;gap:10px;align-items:flex-start;transform:translateY(-8px);opacity:0;transition:all .22s ease';
@@ -8773,6 +8778,49 @@
         showPopup({ title: 'Yeay, ada yang beli!', body: (fresh.productTitle || fresh.title || 'Catatanmu') + (fresh.buyerName ? ' dibeli ' + fresh.buyerName : ' baru saja dibeli') });
         playSound('order');
         vibrate();
+      }
+
+      // Pengajuan pencairan: admin diberi tahu ada pengajuan baru, seller diberi tahu saat disetujui/ditolak
+      function scanWithdrawals() {
+        const m = me();
+        if (!m || !loggedIn()) return;
+        const isAdm = isAdminEmail(m);
+        const initKey = m + '|wd:init';
+        const first = !(initKey in seen);
+        const list = window.WITHDRAWALS || [];
+        if (list.length === 0 && first) return; // data belum dimuat
+        const newPending = [];
+        const results = [];
+        list.forEach((w) => {
+          const id = String(w.id || '');
+          if (!id) return;
+          const status = String(w.status || 'pending').toLowerCase();
+          const key = m + '|wd:' + id;
+          const prev = seen[key];
+          seen[key] = status;
+          if (first || prev === status) return;
+          if (isAdm && prev === undefined && status === 'pending') newPending.push(w);
+          if (!isAdm && String(w.sellerEmail || '').toLowerCase() === m && prev !== undefined && prev !== status && (status === 'paid' || status === 'rejected')) results.push({ w, status });
+        });
+        seen[initKey] = Date.now();
+        save(SEEN_KEY, seen);
+        if (newPending.length) {
+          const w = newPending[newPending.length - 1];
+          showPopup({
+            title: 'Ada pengajuan pencairan baru',
+            body: newPending.length > 1 ? newPending.length + ' pengajuan menunggu diproses.' : (w.sellerName || w.sellerEmail || 'Seller') + ' mengajukan ' + formatRupiah(Number(w.amount) || 0) + ' ke ' + (w.method || 'rekening') + '.',
+            action: { label: 'Buka Pencairan', fn: () => { try { openAdminDashboard(); switchAdminTab('withdrawals'); } catch (e) {} } }
+          });
+          playSound();
+          vibrate();
+        }
+        results.forEach(({ w, status }) => {
+          const amt = formatRupiah(Number(w.amount) || 0);
+          showPopup(status === 'paid'
+            ? { title: 'Pencairan disetujui!', body: 'Pengajuan ' + amt + ' ke ' + (w.method || 'rekening') + ' sudah ditransfer admin.' }
+            : { title: 'Pencairan ditolak', body: 'Pengajuan ' + amt + ' ditolak, saldo sudah dikembalikan ke dompet seller.' });
+        });
+        if (results.length) { playSound(); vibrate(); }
       }
 
       function scan() {
@@ -8942,7 +8990,7 @@
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { renderTabBadge(); try { SNChat.markReadVisible(); } catch (e) {} } });
       setInterval(() => { renderTabBadge(); tryPendingOpen(); }, 4000);
 
-      return { scan, scanOrders, renderTabBadge, renderButtons, unreadInfo, toggleSound, enable, syncSubscription, beforeLogout, notifyPeers, notifyEvent, maybePrompt, openCtx, playSound };
+      return { scan, scanOrders, scanWithdrawals, renderTabBadge, renderButtons, unreadInfo, toggleSound, enable, syncSubscription, beforeLogout, notifyPeers, notifyEvent, maybePrompt, openCtx, playSound };
     })();
 
     // =========================================================================
@@ -10069,7 +10117,11 @@
                 <p class="font-display font-bold text-brand-ink truncate">${escapeHtml(p.title)}</p>
                 <p class="text-[11px] text-slate-500">${escapeHtml(p.level)} • ${escapeHtml(p.subject)} • ${Number(p.sold || 0)} Terjual</p>
               </div>
-              <span class="font-display font-extrabold text-brand-green shrink-0">${formatRupiah(p.price)}</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="font-display font-extrabold text-brand-green">${formatRupiah(p.price)}</span>
+                <button type="button" onclick="openEditProduct('${escapeHtml(p.id)}')" class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-display font-bold text-[11px] cursor-pointer shrink-0">Edit</button>
+                <button type="button" onclick="confirmDeleteProduct('${escapeHtml(p.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-display font-bold text-[11px] cursor-pointer shrink-0">Hapus</button>
+              </div>
             </div>
           `).join('');
       }
@@ -10114,9 +10166,6 @@
         const au = typeof getActiveUserRecord === 'function' ? getActiveUserRecord() : null;
         const isAdm = au && typeof isAdminEmail === 'function' && isAdminEmail(au.email);
         if (isAdm) {
-          if (typeof window.__SN_WD_PEND__ === 'number' && pendCount > window.__SN_WD_PEND__) {
-            showToast('Ada permintaan pencairan baru. Buka Admin → Pencairan.');
-          }
           window.__SN_WD_PEND__ = pendCount;
         }
       } catch (e) { /* abaikan */ }
@@ -10182,6 +10231,100 @@
         renderAdminDashboardBody();
       }
     };
+
+    // ===== Edit & hapus catatan (admin: semua catatan, seller: catatan miliknya) =====
+    function canManageProduct(p) {
+      const u = getActiveUserRecord();
+      if (!u || !p) return false;
+      if (u.role === 'admin' || isAdminEmail(u.email)) return true;
+      return String(p.authorEmail || '').toLowerCase() === String(u.email || '').toLowerCase();
+    }
+
+    async function confirmDeleteProduct(productId) {
+      const p = (window.PRODUCTS || []).find((x) => String(x.id) === String(productId));
+      if (!p) return;
+      if (!canManageProduct(p)) { showToast('Kamu hanya bisa menghapus catatan milikmu sendiri.'); return; }
+      const sold = Number(p.sold || 0);
+      const msg = 'Hapus catatan "' + (p.title || '') + '" dari katalog?' +
+        (sold > 0 ? '\n\nCatatan ini sudah terjual ' + sold + 'x. Pembeli sebelumnya bisa kehilangan akses ke file PDF-nya.' : '') +
+        '\n\nTindakan ini tidak bisa dibatalkan.';
+      if (!window.confirm(msg)) return;
+      await adminDeleteProduct(productId);
+      const sm = document.getElementById('sellerDashboardModal');
+      if (sm && !sm.classList.contains('hidden')) renderSellerDashboardData();
+    }
+
+    function openEditProduct(productId) {
+      const p = (window.PRODUCTS || []).find((x) => String(x.id) === String(productId));
+      if (!p) return;
+      if (!canManageProduct(p)) { showToast('Kamu hanya bisa mengedit catatan milikmu sendiri.'); return; }
+      const old = document.getElementById('editProductOverlay');
+      if (old) old.remove();
+      const inp = 'width:100%;border:1px solid #cbd5e1;border-radius:12px;padding:9px 12px;font-size:16px;background:#fff;color:#0f172a';
+      const lbl = 'display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:#475569';
+      const levelOpts = (document.getElementById('sellerNoteLevel') || {}).innerHTML || '';
+      const subjectOpts = (document.getElementById('sellerNoteSubject') || {}).innerHTML || '';
+      const el = document.createElement('div');
+      el.id = 'editProductOverlay';
+      el.setAttribute('role', 'dialog');
+      el.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.75);display:flex;align-items:center;justify-content:center;padding:12px';
+      el.innerHTML = '<form style="background:#fff;color:#0f172a;border-radius:20px;max-width:460px;width:100%;max-height:92vh;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:12px">' +
+        '<h3 style="font-weight:800;font-size:16px">Edit Catatan</h3>' +
+        '<label style="' + lbl + '">Judul<input name="title" required maxlength="140" style="' + inp + '"></label>' +
+        '<div style="display:flex;gap:8px"><label style="' + lbl + ';flex:1">Jenjang<select name="level" style="' + inp + '">' + levelOpts + '</select></label>' +
+        '<label style="' + lbl + ';flex:1">Mapel<select name="subject" style="' + inp + '">' + subjectOpts + '</select></label></div>' +
+        '<div style="display:flex;gap:8px"><label style="' + lbl + ';flex:1">Harga (Rp)<input name="price" type="number" min="1000" required style="' + inp + '"></label>' +
+        '<label style="' + lbl + ';flex:1">Jumlah halaman<input name="pages" type="number" min="1" required style="' + inp + '"></label></div>' +
+        '<label style="' + lbl + '">Deskripsi<textarea name="summary" rows="4" required style="' + inp + '"></textarea></label>' +
+        '<p style="font-size:11px;color:#64748b">File PDF tidak berubah. Untuk mengganti PDF, hapus catatan lalu terbitkan ulang.</p>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" data-a="no" style="padding:10px 18px;border-radius:12px;background:#e2e8f0;font-weight:700">Batal</button>' +
+        '<button type="submit" style="padding:10px 18px;border-radius:12px;background:#00A884;color:#fff;font-weight:700">Simpan</button></div></form>';
+      document.body.appendChild(el);
+      const f = el.querySelector('form');
+      f.title.value = p.title || '';
+      f.level.value = p.level || 'SMA';
+      f.subject.value = p.subject || 'Matematika';
+      f.price.value = Number(p.price) || 15000;
+      f.pages.value = Number(p.pages) || 20;
+      f.summary.value = p.summary || '';
+      el.querySelector('[data-a="no"]').onclick = () => el.remove();
+      f.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const target = (window.PRODUCTS || []).find((x) => String(x.id) === String(productId));
+        if (!target || !canManageProduct(target)) { el.remove(); return; }
+        const title = f.title.value.trim();
+        const summary = f.summary.value.trim();
+        const price = Number(f.price.value);
+        const pages = Number(f.pages.value);
+        if (!title || !summary || !(price >= 1000) || !(pages >= 1)) { showToast('Periksa lagi isian: harga minimal Rp 1.000.'); return; }
+        Object.assign(target, {
+          title, summary, price, pages,
+          level: f.level.value,
+          subject: f.subject.value,
+          preview: [
+            'Ringkasan lengkap ' + f.subject.value + ' jenjang ' + f.level.value + ' (' + pages + ' halaman)',
+            summary.slice(0, 110),
+            'Dilengkapi latihan soal & pembahasan terstruktur'
+          ]
+        });
+        persistStore();
+        el.remove();
+        renderProducts();
+        renderAdminDashboardBody();
+        const sm = document.getElementById('sellerDashboardModal');
+        if (sm && !sm.classList.contains('hidden')) renderSellerDashboardData();
+        const cloud = window.__SN_CLOUD__;
+        if (cloud && cloud.ready) {
+          const ok = await cloud.pushDoc('sn_products', String(target.id), target);
+          if (!ok) {
+            const code = window.__SN_LAST_CLOUD_ERROR__?.code || 'unknown';
+            showToast('Tersimpan di perangkat ini, tapi gagal sinkron ke cloud (' + code + ').');
+            return;
+          }
+        }
+        showToast('Catatan berhasil diperbarui.');
+      };
+    }
 
     async function adminDeleteProduct(productId) {
       const target = (window.PRODUCTS || []).find((p) => String(p.id) === String(productId));
@@ -10507,9 +10650,10 @@
                     <p class="font-display font-bold text-brand-ink truncate">${escapeHtml(p.title)}</p>
                     <p class="text-[11px] text-slate-500">${escapeHtml(p.level)} • ${escapeHtml(p.subject)} • ${formatRupiah(p.price)} • ${Number(p.sold || 0)} Terjual</p>
                   </div>
-                  <button type="button" onclick="adminDeleteProduct('${escapeHtml(p.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-display font-bold text-[11px] cursor-pointer shrink-0">
-                    Hapus
-                  </button>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="openEditProduct('${escapeHtml(p.id)}')" class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-display font-bold text-[11px] cursor-pointer shrink-0">Edit</button>
+                    <button type="button" onclick="confirmDeleteProduct('${escapeHtml(p.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-display font-bold text-[11px] cursor-pointer shrink-0">Hapus</button>
+                  </div>
                 </div>
               `).join('')}
             </div>
