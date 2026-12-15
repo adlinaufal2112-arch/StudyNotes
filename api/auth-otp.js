@@ -8,6 +8,7 @@
 // Di EmailJS: Account > Security > aktifkan "Allow EmailJS API for non-browser applications".
 //
 // POST { action: "verify-human", token }                                   (Cloudflare Turnstile, env TURNSTILE_SECRET_KEY)
+// POST { action: "delete-users", emails: [...] }   (header Authorization: Bearer <ID token admin>; hapus akun Auth + data Firestore)
 // POST { action: "send",     email, purpose: "register" | "login" }
 // POST { action: "verify",   email, code }                                 (untuk login)
 // POST { action: "register", email, password, name, gradeLevel, referral, code }
@@ -139,6 +140,39 @@ async function verifyHuman(req, res, body, ip) {
   }
 }
 
+// Hapus akun dari Firebase Authentication + Firestore (agar email bisa dipakai daftar lagi). Hanya admin.
+async function deleteUsers(req, res, body) {
+  const m = /^Bearer (.+)$/.exec(String(req.headers.authorization || ''));
+  if (!m) return res.status(401).json({ error: 'Perlu login', reason: 'no_token' });
+  let caller;
+  try { caller = await admin.auth().verifyIdToken(m[1]); } catch (e) { return res.status(401).json({ error: 'Token tidak valid', reason: 'bad_token' }); }
+  const db = admin.firestore();
+  const callerEmail = String(caller.email || '').toLowerCase();
+  let isAdmin = caller.admin === true;
+  if (!isAdmin && callerEmail) {
+    const snap = await usersCol(db).doc(callerEmail).get().catch(() => null);
+    isAdmin = Boolean(snap && snap.exists && snap.data().role === 'admin');
+  }
+  if (!isAdmin) return res.status(403).json({ error: 'Hanya admin', reason: 'forbidden' });
+
+  const emails = (Array.isArray(body.emails) ? body.emails : []).map((e) => String(e || '').trim().toLowerCase()).filter(validEmail).slice(0, 200);
+  if (!emails.length) return res.status(400).json({ error: 'Tidak ada email', reason: 'empty' });
+  const presence = db.collection('artifacts').doc(projectId()).collection('public').doc('data').collection('sn_presence');
+  const deleted = []; const failed = [];
+  for (const em of emails) {
+    if (em === callerEmail) { failed.push(em); continue; }
+    try {
+      const d = await usersCol(db).doc(em).get();
+      if (d.exists && d.data().role === 'admin') { failed.push(em); continue; }
+      try { const u = await admin.auth().getUserByEmail(em); await admin.auth().deleteUser(u.uid); }
+      catch (e) { if (!e || e.code !== 'auth/user-not-found') throw e; }
+      await Promise.all([usersCol(db).doc(em).delete(), presence.doc(em).delete().catch(() => {})]);
+      deleted.push(em);
+    } catch (e) { console.error('delete-users', em, e && e.code); failed.push(em); }
+  }
+  return res.status(200).json({ ok: true, deleted, failed });
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return res.status(405).json({ error: 'Method not allowed' }); }
@@ -160,6 +194,10 @@ module.exports = async (req, res) => {
   if (ipLimited(ip, 20)) return res.status(429).json({ error: 'Terlalu banyak percobaan', reason: 'throttled' });
 
   const action = String(body.action || '');
+  if (action === 'delete-users') {
+    try { init(); return await deleteUsers(req, res, body); }
+    catch (e) { console.error('delete-users error', e); return res.status(500).json({ error: 'Server error' }); }
+  }
   const email = String(body.email || '').trim().toLowerCase();
   if (!validEmail(email)) return res.status(400).json({ error: 'Email tidak valid', reason: 'bad_email' });
 
