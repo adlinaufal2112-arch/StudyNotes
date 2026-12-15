@@ -4244,8 +4244,7 @@
     };
 
     function sendLiveCsQuickTopic(topicText) {
-      const input = document.getElementById('liveCsMessageInput');
-      if (input) input.value = topicText;
+      // Kirim langsung tanpa mengisi kolom ketik (teks yang sedang diketik user tidak ikut tertimpa)
       submitLiveCsUserText(topicText);
     }
 
