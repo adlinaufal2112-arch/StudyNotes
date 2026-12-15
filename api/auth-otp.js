@@ -7,6 +7,7 @@
 //   EMAILJS_SERVICE_ID / EMAILJS_TEMPLATE_ID / EMAILJS_PUBLIC_KEY  (opsional, default sama dengan di website)
 // Di EmailJS: Account > Security > aktifkan "Allow EmailJS API for non-browser applications".
 //
+// POST { action: "verify-human", token }                                   (Cloudflare Turnstile, env TURNSTILE_SECRET_KEY)
 // POST { action: "send",     email, purpose: "register" | "login" }
 // POST { action: "verify",   email, code }                                 (untuk login)
 // POST { action: "register", email, password, name, gradeLevel, referral, code }
@@ -119,16 +120,43 @@ async function uniqueReferral(db, name) {
   return 'SN-' + crypto.randomBytes(3).toString('hex').toUpperCase();
 }
 
+async function verifyHuman(req, res, body, ip) {
+  const secret = process.env.TURNSTILE_SECRET_KEY;
+  if (!secret) return res.status(500).json({ ok: false, reason: 'not_configured' });
+  if (ipLimited('vh:' + ip, 30)) return res.status(429).json({ ok: false, reason: 'throttled' });
+  const token = String(body.token || '');
+  if (!token || token.length > 2048) return res.status(400).json({ ok: false });
+  try {
+    const form = new URLSearchParams({ secret, response: token });
+    if (ip && ip !== 'unknown') form.set('remoteip', ip);
+    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
+    const data = await r.json();
+    if (data && data.success) return res.status(200).json({ ok: true });
+    const codes = Array.isArray(data && data['error-codes']) ? data['error-codes'].join(',') : '';
+    return res.status(403).json({ ok: false, reason: codes || 'rejected' });
+  } catch (e) {
+    return res.status(502).json({ ok: false });
+  }
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return res.status(405).json({ error: 'Method not allowed' }); }
-  if (loadError || !admin) return res.status(500).json({ error: 'firebase-admin belum terpasang' });
-  if (!process.env.FIREBASE_SERVICE_ACCOUNT) return res.status(500).json({ error: 'FIREBASE_SERVICE_ACCOUNT belum diatur' });
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
   body = body || {};
   const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
+
+  // ---------- Verifikasi "Saya bukan robot" (Cloudflare Turnstile) ----------
+  // Digabung ke file ini agar jumlah fungsi Vercel tetap 12 (batas paket Hobby).
+  // Tidak butuh Firebase, jadi dicek sebelum pengecekan Firebase di bawah.
+  if (String(body.action || '') === 'verify-human') {
+    return verifyHuman(req, res, body, ip);
+  }
+
+  if (loadError || !admin) return res.status(500).json({ error: 'firebase-admin belum terpasang' });
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT) return res.status(500).json({ error: 'FIREBASE_SERVICE_ACCOUNT belum diatur' });
   if (ipLimited(ip, 20)) return res.status(429).json({ error: 'Terlalu banyak percobaan', reason: 'throttled' });
 
   const action = String(body.action || '');
