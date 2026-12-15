@@ -6997,6 +6997,8 @@
       if (!TURNSTILE_SITE_KEY || state.authMode !== 'login') return true;
       if (!state.humanToken) { showToast('Centang "Saya bukan robot" dulu.'); return false; }
       let ok = false;
+      let status = 0;
+      let reason = '';
       try {
         const resp = await fetch('/api/verify-human', {
           method: 'POST',
@@ -7004,11 +7006,23 @@
           body: JSON.stringify({ token: state.humanToken })
         });
         ok = resp.ok;
+        status = resp.status;
+        const d = await resp.json().catch(() => ({}));
+        reason = String((d && d.reason) || '');
       } catch (e) {}
       // Token hanya berlaku sekali pakai
       state.humanToken = '';
       if (window.turnstile && turnstileWidgetId !== null) { try { window.turnstile.reset(turnstileWidgetId); } catch (e) {} }
-      if (!ok) showToast('Verifikasi robot gagal. Coba centang lagi.');
+      if (!ok) {
+        console.warn('verify-human gagal:', status, reason);
+        showToast(status === 404 ? 'Server verifikasi belum terpasang (api/verify-human.js tidak ditemukan).'
+          : reason === 'not_configured' ? 'Secret Key Turnstile belum diisi di Vercel (TURNSTILE_SECRET_KEY).'
+          : /invalid-input-secret|missing-input-secret/.test(reason) ? 'Secret Key Turnstile di Vercel salah. Pastikan yang dipakai Secret Key, bukan Site Key, lalu deploy ulang.'
+          : /timeout-or-duplicate/.test(reason) ? 'Token verifikasi kedaluwarsa. Tunggu kotak centang muncul lagi, lalu coba masuk.'
+          : status === 403 && reason ? 'Verifikasi ditolak Cloudflare (' + reason + ').'
+          : status >= 500 ? 'Server verifikasi error (' + status + '). Cek Logs di Vercel.'
+          : 'Verifikasi robot gagal. Coba centang lagi.');
+      }
       return ok;
     }
 
