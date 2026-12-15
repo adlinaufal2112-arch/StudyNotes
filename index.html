@@ -3523,14 +3523,27 @@
       if (typeof window.updateShortcutCounters === 'function') window.updateShortcutCounters();
       showToast('Akunmu baru saja login di perangkat lain. Sesi di perangkat ini diakhiri.');
     };
+    // Buang catatan yang sudah dihapus owner dari keranjang. Mengembalikan true jika ada yang dibuang.
+    window.__SN_pruneCart = function () {
+      try {
+        if (typeof state === 'undefined' || !Array.isArray(state.cart) || state.cart.length === 0) return false;
+        const ids = window.__SN_getDeletedIds();
+        if (ids.size === 0) return false;
+        const before = state.cart.length;
+        state.cart = state.cart.filter((id) => !ids.has(String(id)));
+        return state.cart.length !== before;
+      } catch (e) { return false; }
+    };
     window.__SN_applyDeletedProducts = function (rerender) {
       const ids = window.__SN_getDeletedIds();
       if (ids.size === 0) return;
       try { localStorage.setItem(DELETED_PRODUCTS_KEY, JSON.stringify(Array.from(ids))); } catch (e) {}
       const before = (window.PRODUCTS || []).length;
       window.PRODUCTS = (window.PRODUCTS || []).filter((p) => !ids.has(String(p.id)));
-      if (rerender && window.PRODUCTS.length !== before) {
+      const cartChanged = window.__SN_pruneCart();
+      if (rerender && (window.PRODUCTS.length !== before || cartChanged)) {
         if (typeof window.persistStore === 'function') window.persistStore(true);
+        if (typeof window.renderCartUI === 'function') window.renderCartUI();
         if (typeof window.renderProducts === 'function') window.renderProducts();
         if (typeof window.renderStudyDashboard === 'function') window.renderStudyDashboard();
         if (typeof window.updateShortcutCounters === 'function') window.updateShortcutCounters();
@@ -6197,6 +6210,7 @@
     });
 
     function renderCartUI() {
+      if (window.__SN_pruneCart()) persistStore();
       const badge = document.getElementById('cartCountBadge');
       if (badge) {
         badge.textContent = String(state.cart.length);
@@ -6387,6 +6401,7 @@
         showToast('Silakan masuk dulu untuk membayar.');
         return;
       }
+      if (window.__SN_pruneCart()) { persistStore(); renderCartUI(); }
       if (!Array.isArray(state.cart) || state.cart.length === 0) {
         showToast('Keranjang masih kosong.');
         return;
@@ -10412,7 +10427,9 @@
       // 1) Tandai terhapus secara permanen (tidak akan muncul lagi dari data bawaan)
       window.__SN_markDeleted(productId);
       window.PRODUCTS = (window.PRODUCTS || []).filter((p) => String(p.id) !== String(productId));
+      state.cart = (state.cart || []).filter((id) => String(id) !== String(productId));
       persistStore();
+      renderCartUI();
       renderProducts();
       renderAdminDashboardBody();
       window.updateShortcutCounters();
