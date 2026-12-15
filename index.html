@@ -1093,7 +1093,7 @@
 
     <footer class="wl-foot wl-rise wl-d5">
       <div class="wl-foot-items">
-        <span><i data-lucide="shield-check" class="w-3.5 h-3.5"></i>Login aman dengan OTP</span>
+        <span><i data-lucide="shield-check" class="w-3.5 h-3.5"></i>Daftar aman dengan OTP</span>
         <span><i data-lucide="credit-card" class="w-3.5 h-3.5"></i>Pembayaran via Midtrans</span>
         <span><i data-lucide="headphones" class="w-3.5 h-3.5"></i>Live Customer Service</span>
       </div>
@@ -2563,6 +2563,8 @@
             <p id="referralValidationHint" class="text-[11px] text-slate-400">Masukkan kode referral teman untuk mendapat diskon 5% pada pembelian pertama!</p>
           </div>
 
+          <div id="humanCheckBox" class="hidden"><div id="turnstileSlot" class="min-h-[65px]"></div></div>
+
           <button type="submit" id="authSubmitBtn" class="w-full py-3 rounded-2xl bg-brand-green hover:bg-brand-greenHover text-white font-display font-extrabold text-xs shadow-sm transition cursor-pointer inline-flex items-center justify-center gap-2">
             <i data-lucide="mail-check" class="w-4 h-4"></i>
             <span>Kirim Kode OTP ke Gmail</span>
@@ -3561,6 +3563,10 @@
     const CS_WA_NUMBER = '628981287929';
     const SELLER_WA_URL = `https://wa.me/${SELLER_WA_NUMBER}?text=${encodeURIComponent('Halo Admin StudyNotes, saya ingin mengajukan pendaftaran sebagai Seller / Kreator catatan.')}`;
 
+    // Verifikasi "Saya bukan robot" (Cloudflare Turnstile). Isi Site Key dari dashboard Cloudflare.
+    // Kosong = kotak verifikasi tidak ditampilkan.
+    const TURNSTILE_SITE_KEY = '0x4AAAAAAGwnq1bzLEUkRds9';
+
     // EmailJS Credentials for Automatic 6-Digit Gmail OTP Delivery
     const EMAILJS_SERVICE_ID = 'service_uq691kl';
     const EMAILJS_TEMPLATE_ID = 'template_altxtek';
@@ -4140,7 +4146,7 @@
         return `Jika pembayaran QRIS sudah dilakukan namun modul belum muncul di Study Dashboard, silakan:\n1. Pastikan pembayaran di jendela Midtrans sudah berstatus berhasil (bukan hanya menunggu).\n2. Segarkan halaman atau cek menu "Pustaka PDF Saya".\n3. Tim Admin CS juga sudah menerima tiket bantuanmu (${sessionObj.ticketCode}) dan siap membantu langsung via tombol "Lanjut ke WA CS" di atas.`;
       }
       if (q.includes('otp') || q.includes('login') || q.includes('masuk') || q.includes('akun') || q.includes('sandi')) {
-        return 'Untuk masuk atau mendaftar akun, masukkan alamat Gmail aktif lalu cek folder Inbox atau Spam untuk kode OTP 6 digit dari EmailJS. Kamu juga bisa mencentang opsi "Ingat Saya" agar login berikutnya cukup 1-klik tanpa mengetik ulang.';
+        return 'Untuk mendaftar akun baru, masukkan alamat Gmail aktif lalu cek folder Inbox atau Spam untuk kode OTP 6 digit. Akun yang sudah terdaftar cukup masuk dengan email dan kata sandi. Kamu juga bisa mencentang opsi "Ingat Saya" agar login berikutnya cukup 1-klik tanpa mengetik ulang.';
       }
       if (q.includes('terima kasih') || q.includes('makasih') || q.includes('oke') || q.includes('siap') || q.includes('thanks')) {
         return 'Sama-sama Kak! Senang bisa membantu. Semangat belajarnya bersama StudyNotes, dan jangan ragu chat kembali jika ada yang ditanyakan ya! 😊';
@@ -6951,7 +6957,59 @@
       document.getElementById('registerGradeLevelField').classList.toggle('hidden', !isReg);
       document.getElementById('registerReferralField').classList.toggle('hidden', !isReg);
       if (isReg) fillInviteReferral();
+      const submitLabel = document.querySelector('#authSubmitBtn span');
+      if (submitLabel) submitLabel.textContent = isReg ? 'Kirim Kode OTP ke Gmail' : 'Masuk';
       backToCredentialsStep();
+      initHumanCheck();
+    }
+
+    // ===== Verifikasi "Saya bukan robot" =====
+    let turnstileWidgetId = null;
+    function initHumanCheck() {
+      const box = document.getElementById('humanCheckBox');
+      if (!box || !TURNSTILE_SITE_KEY) return;
+      box.classList.toggle('hidden', state.authMode !== 'login');
+      if (state.authMode !== 'login') return;
+      const render = () => {
+        if (!window.turnstile) return;
+        if (turnstileWidgetId !== null) { try { window.turnstile.reset(turnstileWidgetId); } catch (e) {} state.humanToken = ''; return; }
+        turnstileWidgetId = window.turnstile.render('#turnstileSlot', {
+          sitekey: TURNSTILE_SITE_KEY,
+          language: 'id',
+          callback: (t) => { state.humanToken = t; },
+          'expired-callback': () => { state.humanToken = ''; },
+          'error-callback': () => { state.humanToken = ''; }
+        });
+      };
+      if (window.turnstile) { render(); return; }
+      if (document.getElementById('turnstileScript')) return;
+      const el = document.createElement('script');
+      el.id = 'turnstileScript';
+      el.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      el.async = true;
+      el.onload = render;
+      el.onerror = () => { el.remove(); showToast('Verifikasi robot gagal dimuat. Cek koneksi lalu muat ulang.'); };
+      document.head.appendChild(el);
+    }
+
+    // true jika lolos (atau fitur ini tidak diaktifkan)
+    async function passHumanCheck() {
+      if (!TURNSTILE_SITE_KEY || state.authMode !== 'login') return true;
+      if (!state.humanToken) { showToast('Centang "Saya bukan robot" dulu.'); return false; }
+      let ok = false;
+      try {
+        const resp = await fetch('/api/verify-human', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: state.humanToken })
+        });
+        ok = resp.ok;
+      } catch (e) {}
+      // Token hanya berlaku sekali pakai
+      state.humanToken = '';
+      if (window.turnstile && turnstileWidgetId !== null) { try { window.turnstile.reset(turnstileWidgetId); } catch (e) {} }
+      if (!ok) showToast('Verifikasi robot gagal. Coba centang lagi.');
+      return ok;
     }
 
     function selectRegistrationGradeLevel(level) {
@@ -7259,6 +7317,7 @@
       setBtnLoading(submitBtn, true, state.authMode === 'login' ? 'Memeriksa akun...' : 'Memproses...');
 
       try {
+        if (!(await passHumanCheck())) return;
         if (state.authMode === 'login') {
           const res = await firebaseLoginWithMigration(email, password);
           if (!res.ok) {
@@ -7267,18 +7326,10 @@
           }
           const existing = (window.USERS || []).find((u) => (u.email || '').toLowerCase() === email);
           const user = existing || ensureUserRecordForAuthEmail(email);
-          state.pendingAuth = { mode: 'login', email, user, remember };
-          showOtpStep(email, true);
-          const otp = await callAuthOtp({ action: 'send', email, purpose: 'login', name: user.name });
-          if (!otp.ok) {
-            // Email OTP tidak terkirim: kata sandi sudah terverifikasi Firebase, jadi tetap boleh masuk.
-            showToast('OTP email tidak terkirim, masuk memakai kata sandi saja.');
-            if (remember) saveRememberedAccount(user);
-            state.pendingAuth = null;
-            loginDirectlyWithUser(email);
-            return;
-          }
-          markOtpSent();
+          // Akun lama: cukup kata sandi. OTP email hanya untuk pendaftaran baru.
+          if (remember) saveRememberedAccount(user);
+          state.pendingAuth = null;
+          loginDirectlyWithUser(email);
         } else {
           if (password.length < 6) {
             showToast('Kata sandi minimal 6 karakter.');
