@@ -7000,10 +7000,10 @@
       let status = 0;
       let reason = '';
       try {
-        const resp = await fetch('/api/verify-human', {
+        const resp = await fetch('/api/auth-otp', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: state.humanToken })
+          body: JSON.stringify({ action: 'verify-human', token: state.humanToken })
         });
         ok = resp.ok;
         status = resp.status;
@@ -7015,7 +7015,7 @@
       if (window.turnstile && turnstileWidgetId !== null) { try { window.turnstile.reset(turnstileWidgetId); } catch (e) {} }
       if (!ok) {
         console.warn('verify-human gagal:', status, reason);
-        showToast(status === 404 ? 'Server verifikasi belum terpasang (api/verify-human.js tidak ditemukan).'
+        showToast(status === 404 ? 'Server verifikasi belum terpasang (api/auth-otp.js tidak ditemukan).'
           : reason === 'not_configured' ? 'Secret Key Turnstile belum diisi di Vercel (TURNSTILE_SECRET_KEY).'
           : /invalid-input-secret|missing-input-secret/.test(reason) ? 'Secret Key Turnstile di Vercel salah. Pastikan yang dipakai Secret Key, bukan Site Key, lalu deploy ulang.'
           : /timeout-or-duplicate/.test(reason) ? 'Token verifikasi kedaluwarsa. Tunggu kotak centang muncul lagi, lalu coba masuk.'
