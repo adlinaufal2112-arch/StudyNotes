@@ -13,7 +13,9 @@ module.exports = async function handler(req, res) {
     if (ip) form.set('remoteip', ip);
     const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
     const data = await r.json();
-    return data && data.success ? res.status(200).json({ ok: true }) : res.status(403).json({ ok: false });
+    if (data && data.success) return res.status(200).json({ ok: true });
+    const codes = Array.isArray(data && data['error-codes']) ? data['error-codes'].join(',') : '';
+    return res.status(403).json({ ok: false, reason: codes || 'rejected' });
   } catch (e) {
     return res.status(502).json({ ok: false });
   }
