@@ -5150,8 +5150,22 @@
         const cloud = window.__SN_CLOUD__;
         const done = [];
         let failed = 0;
+        // Hapus akun login (Firebase Auth) lewat server, supaya email bisa dipakai daftar lagi.
+        let serverDeleted = null;
+        try {
+          const token = window.__SN_AUTH__ ? await window.__SN_AUTH__.getIdToken(true) : '';
+          const r = await fetch('/api/auth-otp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+            body: JSON.stringify({ action: 'delete-users', emails: targets.map((u) => String(u.email).toLowerCase()) })
+          });
+          const j = await r.json().catch(() => ({}));
+          if (r.ok && Array.isArray(j.deleted)) serverDeleted = new Set(j.deleted);
+          else showToast('Server gagal menghapus akun login (' + r.status + '). Pastikan api/auth-otp.js terbaru sudah di-deploy.');
+        } catch (e) { showToast('Tidak bisa menghubungi server untuk hapus akun login.'); }
         for (const u of targets) {
           const low = String(u.email).toLowerCase();
+          if (serverDeleted && !serverDeleted.has(low)) { failed++; continue; }
           let ok = true;
           if (cloud && cloud.ready) {
             ok = await cloud.removeDoc('sn_users', low);
