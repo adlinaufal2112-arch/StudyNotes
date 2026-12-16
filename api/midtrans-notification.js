@@ -28,6 +28,10 @@ module.exports = async (req, res) => {
 
   try {
     const orderId = String(n.order_id);
+    if (orderId.startsWith('PREM-')) {
+      const result = await require('./_lib/premium').settle(orderId);
+      return res.status(200).json({ ok: true, status: result.status });
+    }
     const ckRef = S.db().collection('private_checkouts').doc(orderId);
     const ckSnap = await ckRef.get();
     if (!ckSnap.exists) return res.status(200).json({ ok: true, ignored: 'unknown_order' });
