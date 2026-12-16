@@ -3165,6 +3165,8 @@
         }
 
         const appId = configObj.projectId || 'studynotes-default';
+        // Grup privat (id berawalan PRV-) disimpan di koleksi sendiri agar bisa dijaga Firestore Rules.
+        const colFor = (c, id) => (c === 'sn_study_rooms' && String(id).startsWith('PRV-')) ? 'sn_private_rooms' : c;
 
         window.__SN_CLOUD__ = {
           ready: true,
@@ -3187,7 +3189,7 @@
               payload = safe;
             }
             try {
-              await setDoc(doc(db, 'artifacts', appId, 'public', 'data', colName, String(docId)), payload, { merge: true });
+              await setDoc(doc(db, 'artifacts', appId, 'public', 'data', colFor(colName, docId), String(docId)), payload, { merge: true });
               return true;
             } catch (err) {
               if (window.__SN_checkQuota) window.__SN_checkQuota(err);
@@ -3202,7 +3204,7 @@
               const payload = { ...(baseFields || {}) };
               delete payload[field];
               payload[field] = arrayUnion(item);
-              await setDoc(doc(db, 'artifacts', appId, 'public', 'data', colName, String(docId)), payload, { merge: true });
+              await setDoc(doc(db, 'artifacts', appId, 'public', 'data', colFor(colName, docId), String(docId)), payload, { merge: true });
               return true;
             } catch (err) {
               if (window.__SN_checkQuota) window.__SN_checkQuota(err);
@@ -3214,7 +3216,7 @@
           isInCloud: (colName, docId) => Boolean(window.__SN_CLOUD_IDS__ && window.__SN_CLOUD_IDS__[colName] && window.__SN_CLOUD_IDS__[colName].has(String(docId))),
           removeDoc: async (colName, docId) => {
             try {
-              await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', colName, String(docId)));
+              await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', colFor(colName, docId), String(docId)));
               return true;
             } catch (err) {
               if (window.__SN_checkQuota) window.__SN_checkQuota(err);
@@ -3297,6 +3299,11 @@
             case 'sn_cs_sessions':
               if (scope.isAdmin) return [col];
               return me ? [mine('userEmail')] : [];
+            case 'sn_study_rooms': {
+              const pcol = collection(db, 'artifacts', appId, 'public', 'data', 'sn_private_rooms');
+              if (scope.isAdmin) return [col, pcol];
+              return me ? [col, query(pcol, where('allowedEmails', 'array-contains', me))] : [col];
+            }
             case 'sn_qris_sessions':
               return []; // fitur QRIS manual sudah diganti Midtrans
             default:
@@ -7853,7 +7860,7 @@
       const schedule = (document.getElementById('newRoomScheduleInput')?.value || '').trim() || 'Target Mingguan';
       if (!name || !goal) return;
 
-      const roomId = 'ROOM-' + String(Date.now()).slice(-5);
+      const roomId = ((window.SNGroup && SNGroup.wantsPrivate()) ? 'PRV-' : 'ROOM-') + String(Date.now()).slice(-5);
       const newRoom = {
         id: roomId,
         name,
@@ -11409,6 +11416,7 @@
       pk.classList.add('hidden');
       const c = document.getElementById('newRoomPrivate'); if (c) c.checked = false;
     },
+    wantsPrivate() { const c = document.getElementById('newRoomPrivate'); return Boolean(isAdm() && c && c.checked); },
     togglePrivate() { document.getElementById('newRoomPickerBox').classList.toggle('hidden', !document.getElementById('newRoomPrivate').checked); },
     applyPrivate(room) {
       const c = document.getElementById('newRoomPrivate');
