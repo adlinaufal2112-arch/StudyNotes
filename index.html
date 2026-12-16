@@ -2312,6 +2312,7 @@
         <div class="flex items-center gap-1.5 shrink-0">
           <button type="button" id="chatNotifBtn" onclick="SNNotify.enable()" class="px-2.5 py-1.5 rounded-xl text-white text-[11px] font-display font-bold inline-flex items-center gap-1.5 cursor-pointer" style="background:rgba(250,204,21,.28)" title="Aktifkan notifikasi pesan di perangkat ini"></button>
           <button type="button" id="chatSoundToggleBtn" onclick="SNNotify.toggleSound()" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer" title="Bunyi notifikasi"></button>
+        <button type="button" onclick="SNChatClean.clearThread()" title="Bersihkan chat" aria-label="Bersihkan chat" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer"><i data-lucide="eraser" class="w-5 h-5"></i></button>
         <button onclick="closeSellerChatModal()" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer" aria-label="Tutup Chat">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
@@ -2324,7 +2325,7 @@
         <div id="chatThreadSidebar" class="w-full sm:w-64 sm:border-r border-brand-border bg-brand-bg flex sm:flex flex-col shrink-0 min-h-0">
           <div class="px-3.5 py-2.5 border-b border-brand-border flex items-center justify-between">
             <span class="text-[11px] font-display font-bold uppercase tracking-wider text-slate-400">Daftar Percakapan</span>
-            <span id="chatThreadCount" class="text-[11px] font-display font-bold text-brand-green">0</span>
+            <span class="flex items-center gap-2"><button type="button" onclick="SNChatClean.hideAll()" class="text-[10px] font-display font-bold text-rose-500 hover:underline cursor-pointer">Hapus semua</button><span id="chatThreadCount" class="text-[11px] font-display font-bold text-brand-green">0</span></span>
           </div>
           <div id="chatThreadsList" class="flex-1 overflow-y-auto p-2 space-y-1.5"></div>
         </div>
@@ -4809,7 +4810,7 @@
         const me = myEmail();
         return (window.CHATS || []).filter((t) => {
           const pp = threadParticipants(t);
-          return pp.buyer === me || pp.seller === me;
+          return (pp.buyer === me || pp.seller === me) && !(window.SNChatClean && SNChatClean.threadHidden(t));
         });
       }
       function myRooms() {
@@ -9688,7 +9689,7 @@
         listEl.innerHTML = threads.length === 0
           ? `<p class="text-xs text-slate-400 text-center py-8 px-3">Belum ada percakapan. Buka catatan di Market lalu tekan "Chat Seller".</p>`
           : threads.map((t) => {
-            const msgs = t.messages || [];
+            const msgs = (t.messages || []).filter((m) => !SNChatClean.hiddenThread(t.threadId, m));
             const last = msgs[msgs.length - 1];
             const partner = partnerOf(t);
             const ctx = SNChat.sellerCtx(t.threadId);
@@ -9700,7 +9701,7 @@
           <button type="button" onclick="openChatThread('${escapeHtml(t.threadId)}')" class="w-full text-left p-3 sm:p-2.5 rounded-xl ${t.threadId === state.activeChatThreadId ? 'bg-emerald-50 border border-emerald-200' : 'bg-white border border-brand-border'} text-xs cursor-pointer">
             <div class="flex items-center justify-between gap-2">
               <p class="font-display font-bold text-brand-ink truncate">${escapeHtml(partner.name)}${partner.iAmSeller ? ' <span class="text-[9px] font-semibold text-brand-green">• Pembeli</span>' : ''}</p>
-              <span class="text-[10px] ${hasUnread ? 'text-brand-green font-bold' : 'text-slate-400'} shrink-0">${escapeHtml(last?.time || '')}</span>
+              <span class="flex items-center gap-1.5 shrink-0"><span class="text-[10px] ${hasUnread ? 'text-brand-green font-bold' : 'text-slate-400'}">${escapeHtml(last?.time || '')}</span><span role="button" tabindex="0" onclick="event.stopPropagation();SNChatClean.hideThread('${escapeHtml(t.threadId)}')" title="Hapus percakapan" aria-label="Hapus percakapan" class="p-0.5 rounded text-slate-300 hover:text-rose-500 cursor-pointer"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></span></span>
             </div>
             <p class="text-[10px] text-slate-500 truncate">${escapeHtml(t.productTitle)}</p>
             ${last ? `<p class="text-[11px] text-slate-600 truncate mt-0.5 flex items-center gap-0.5">${lastMine ? `<span class="text-slate-400">${SNChat.ticksHtml(SNChat.statusOf(ctx, last, [partner.email]))}</span>` : ''}<span class="truncate">${escapeHtml(last.text)}</span>${hasUnread ? '<span class="ml-auto w-2 h-2 rounded-full bg-brand-green shrink-0"></span>' : ''}</p>` : ''}
@@ -9750,13 +9751,13 @@
         const feed = document.getElementById('chatMessagesFeed');
         if (feed) {
           const ctx = SNChat.sellerCtx(active.threadId);
-          const html = (active.messages || []).map((m) => {
+          const html = (active.messages || []).filter((m) => !SNChatClean.hiddenThread(active.threadId, m)).map((m) => {
             const mine = SNChat.threadMsgSender(active, m) === me;
             return `
             <div class="flex flex-col ${mine ? 'items-end' : 'items-start'}">
               <div class="max-w-[85%] sm:max-w-[82%] px-3.5 py-2 rounded-2xl text-[13px] sm:text-xs leading-relaxed ${mine ? 'sn-bubble-mine bg-brand-green text-white rounded-br-md' : 'bg-white border border-brand-border text-brand-ink rounded-bl-md'}">
                 ${m.photoId ? SNPhoto.html(m) : ''}${m.photoId && m.text === SNPhoto.LABEL ? '' : `<p class="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">${escapeHtml(m.text)}</p>`}
-                <span class="flex items-center justify-end gap-0.5 text-[9px] opacity-80 mt-1">${escapeHtml(m.time || '')}${mine ? SNChat.ticksHtml(SNChat.statusOf(ctx, m, [partner.email])) : ''}</span>
+                <span class="flex items-center justify-end gap-0.5 text-[9px] opacity-80 mt-1">${mine && m.id ? `<button type="button" onclick="SNChatClean.delThreadMsg('${escapeHtml(active.threadId)}','${escapeHtml(m.id)}')" title="Hapus pesan" aria-label="Hapus pesan" class="mr-1 opacity-60 hover:opacity-100 cursor-pointer"><svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button>` : ''}${escapeHtml(m.time || '')}${mine ? SNChat.ticksHtml(SNChat.statusOf(ctx, m, [partner.email])) : ''}</span>
               </div>
             </div>`;
           }).join('');
@@ -11610,7 +11611,59 @@
     if (c && c.ready) c.pushDoc('sn_study_rooms', room.id, room);
     if (window.renderGroupChatFeed) window.renderGroupChatFeed();
   };
+  const findT = (id) => (window.CHATS || []).find((t) => t.threadId === id);
+  const tkey = (id) => 'sn_chat_cleared_' + id + '_' + me();
+  const syncT = (t) => {
+    persistStore(true);
+    const c = window.__SN_CLOUD__;
+    if (c && c.ready) c.pushDoc('sn_chats', t.threadId, t);
+    if (window.renderSellerChatModal) window.renderSellerChatModal();
+  };
+  const hkey = () => 'sn_chat_hidden_' + me();
+  const hmap = () => { try { return JSON.parse(localStorage.getItem(hkey()) || '{}') || {}; } catch (e) { return {}; } };
+  const lastMs = (t) => { const m = (t.messages || []); const l = m[m.length - 1]; return Math.max(Number(t.updatedAtMs || 0), Number((l && l.createdAtMs) || 0)); };
+  const afterHide = () => {
+    const act = (window.CHATS || []).find((t) => t.threadId === state.activeChatThreadId);
+    if (!act || SNChatClean.threadHidden(act)) { state.activeChatThreadId = null; state.chatMobileView = 'list'; }
+    if (window.renderSellerChatModal) window.renderSellerChatModal();
+    if (window.updateShortcutCounters) window.updateShortcutCounters();
+  };
   window.SNChatClean = {
+    // Percakapan disembunyikan sampai ada pesan baru masuk
+    threadHidden(t) { const ts = Number(hmap()[t.threadId] || 0); return ts > 0 && lastMs(t) <= ts; },
+    hideThread(tid) {
+      if (!confirm('Hapus percakapan ini dari daftarmu? Percakapan muncul lagi kalau ada pesan baru.')) return;
+      const m = hmap(); m[tid] = Date.now();
+      try { localStorage.setItem(hkey(), JSON.stringify(m)); } catch (e) {}
+      afterHide(); showToast('Percakapan dihapus dari daftar.');
+    },
+    hideAll() {
+      const list = SNChat.myThreads();
+      if (!list.length) { showToast('Tidak ada percakapan.'); return; }
+      if (!confirm('Hapus ' + list.length + ' percakapan dari daftarmu? Percakapan muncul lagi kalau ada pesan baru.')) return;
+      const m = hmap(); const now = Date.now(); list.forEach((t) => { m[t.threadId] = now; });
+      try { localStorage.setItem(hkey(), JSON.stringify(m)); } catch (e) {}
+      afterHide(); showToast('Semua percakapan dihapus dari daftar.');
+    },
+    hiddenThread(tid, m) {
+      try { const t = Number(localStorage.getItem(tkey(tid)) || 0); return t > 0 && Number((m && m.createdAtMs) || 0) <= t; } catch (e) { return false; }
+    },
+    delThreadMsg(tid, mid) {
+      const t = findT(tid); if (!t) return;
+      const m = (t.messages || []).find((x) => x.id === mid); if (!m) return;
+      if (SNChat.threadMsgSender(t, m) !== SNChat.myEmail()) { showToast('Kamu hanya bisa menghapus pesanmu sendiri.'); return; }
+      if (!confirm('Hapus pesan ini untuk kedua pihak?')) return;
+      t.messages = t.messages.filter((x) => x.id !== mid);
+      syncT(t);
+      showToast('Pesan dihapus.');
+    },
+    clearThread() {
+      const t = findT(state.activeChatThreadId); if (!t) { showToast('Pilih percakapan dulu.'); return; }
+      if (!confirm('Kosongkan chat ini hanya untuk kamu? Pesan di sisi lawan bicara tidak ikut terhapus.')) return;
+      try { localStorage.setItem(tkey(t.threadId), String(Date.now())); } catch (e) {}
+      if (window.renderSellerChatModal) window.renderSellerChatModal();
+      showToast('Chat dikosongkan untuk kamu.');
+    },
     // pesan sebelum waktu "kosongkan untuk saya" disembunyikan
     hidden(rid, m) {
       try { const t = Number(localStorage.getItem(key(rid)) || 0); return t > 0 && Number((m && m.createdAtMs) || 0) <= t; } catch (e) { return false; }
