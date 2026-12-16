@@ -4,6 +4,7 @@
 // Versi ini: (1) log + pesan error per TAHAP, (2) batas waktu tiap panggilan luar,
 // (3) promo UTBK2027 hanya berlaku untuk produk level 'UTBK'.
 const S = require('./_lib/server');
+const P = require('./_lib/premium');
 
 // Batalkan bila satu panggilan macet terlalu lama, supaya penyebabnya terlihat jelas.
 function withTimeout(promise, ms, label) {
@@ -33,9 +34,17 @@ module.exports = async (req, res) => {
     lap('auth');
     const user = await withTimeout(S.authUser(req), 15000, 'auth');
     if (!user || user.anonymous || !user.email) return res.status(401).json({ error: 'Silakan masuk dulu untuk membayar.' });
+    // Cek status order Premium (cadangan bila webhook terlambat). Batasnya dipisah karena dipanggil berulang.
+    const premiumOrderId = String(S.readBody(req).premiumOrderId || '');
+    if (premiumOrderId.startsWith('PREM-')) {
+      lap('premium-cek');
+      if (S.limited('premchk:' + user.email, 60)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
+      return await P.check(user, premiumOrderId, res);
+    }
     if (S.limited('tok:' + user.email, 10)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
 
     const body = S.readBody(req);
+    if (body.planId) { lap('premium'); return await withTimeout(P.createTransaction(user, body.planId, res), 30000, 'premium'); }
     const ids = Array.from(new Set((Array.isArray(body.cart) ? body.cart : []).map((x) => String(x)).filter(Boolean))).slice(0, 30);
     if (!ids.length) return res.status(400).json({ error: 'Keranjang kosong.' });
 
