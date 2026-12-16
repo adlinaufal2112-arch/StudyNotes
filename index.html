@@ -1854,6 +1854,14 @@
           <input type="text" id="newRoomScheduleInput" maxlength="80" placeholder="Contoh: Mingguan • Evaluasi tiap Minggu malam" class="w-full px-3.5 py-2.5 rounded-2xl bg-brand-bg border border-brand-border text-xs text-brand-ink placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-brand-green">
         </div>
 
+        <div id="privateRoomBox" class="hidden space-y-2 rounded-2xl border border-brand-border bg-brand-bg p-3">
+          <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input type="checkbox" id="newRoomPrivate" onchange="SNGroup.togglePrivate()" class="w-4 h-4 accent-emerald-600">
+            Grup Privat (hanya akun yang saya tambahkan yang bisa melihat &amp; masuk)
+          </label>
+          <div id="newRoomPickerBox" class="hidden"></div>
+        </div>
+
         <div class="pt-2 flex items-center justify-end gap-2">
           <button type="button" onclick="closeCreateStudyRoomModal()" class="px-4 py-2.5 rounded-2xl bg-brand-bg border border-brand-border text-xs font-display font-bold text-slate-600 cursor-pointer">
             Batal
@@ -3369,6 +3377,7 @@
         bindCol('sn_study_rooms', 'id', 'STUDY_ROOMS', () => {
           if (window.SNNotify) window.SNNotify.scan();
           if (typeof window.renderStudyRoomsSection === 'function') window.renderStudyRoomsSection();
+          if (window.SNCall) window.SNCall.onSync();
           if (typeof window.SNChatMarkDelivered === 'function') window.SNChatMarkDelivered();
           if (typeof window.updateShortcutCounters === 'function') window.updateShortcutCounters();
         });
@@ -5005,7 +5014,7 @@
 
       if (mEl) mEl.textContent = String((window.PRODUCTS || []).length);
       if (uEl) uEl.textContent = String((window.NOTE_REQUESTS || []).length);
-      if (gEl) gEl.textContent = String((window.STUDY_ROOMS || []).filter((r) => !r.deleted).length);
+      if (gEl) gEl.textContent = String((window.STUDY_ROOMS || []).filter((r) => !r.deleted && canSeeRoom(r)).length);
 
       const active = getActiveUserRecord();
       const ownedCount = active && Array.isArray(active.purchasedIds) ? active.purchasedIds.length : 0;
@@ -7694,6 +7703,7 @@
       if (!room || room.deleted) return;
       const email = String(u.email).toLowerCase();
       if (isRoomMember(room, email)) return;
+      if (!canSeeRoom(room)) { showToast('Grup ini privat. Hanya akun yang ditambahkan admin yang bisa masuk.'); return; }
       const max = roomMaxMembers(room);
       if ((room.members || []).length >= max) { showToast(`Grup penuh (${max}/${max} anggota).`); return; }
       const now = Date.now();
@@ -7816,6 +7826,7 @@
       if (modal) {
         modal.classList.remove('hidden');
         modal.classList.add('flex');
+        if (window.SNGroup) SNGroup.prepareCreate();
       }
     }
 
@@ -7865,6 +7876,7 @@
         }]
       };
 
+      if (window.SNGroup) SNGroup.applyPrivate(newRoom);
       window.STUDY_ROOMS.unshift(newRoom);
       state.activeStudyRoomId = roomId;
       event.target.reset();
@@ -8027,7 +8039,7 @@
       const detailCard = document.getElementById('studyRoomDetailCard');
       if (!grid || !detailCard) return;
 
-      const rooms = (window.STUDY_ROOMS || []).filter((r) => !r.deleted && (state.roomClassFilter === 'ALL' || r.classLevel === state.roomClassFilter));
+      const rooms = (window.STUDY_ROOMS || []).filter((r) => !r.deleted && canSeeRoom(r) && (state.roomClassFilter === 'ALL' || r.classLevel === state.roomClassFilter));
       const summaryEl = document.getElementById('studyRoomsStatsSummary');
       if (summaryEl) summaryEl.textContent = `${rooms.length} grup aktif tersedia`;
 
@@ -8108,7 +8120,7 @@
       const canDel = canDeleteStudyRoom(activeRoom);
       const layoutKey = JSON.stringify([
         activeRoom.id, activeRoom.name, activeRoom.classLevel, activeRoom.goal, activeRoom.schedule,
-        activeRoom.creatorName, memberCount, maxM, isMember, canDel, mobileFs, activeRoom.targets || []
+        activeRoom.creatorName, memberCount, maxM, isMember, canDel, mobileFs, activeRoom.private, (activeRoom.allowedEmails || []).length, activeRoom.targets || []
       ]);
       if (detailCard.dataset.layoutKey === layoutKey && document.getElementById('groupChatFeed')) {
         window.renderGroupChatFeed();
@@ -8189,6 +8201,7 @@
                   <span id="groupHeaderStatus" data-room-id="${rid}" class="block text-[11px] text-white/80 truncate">memuat...</span>
                 </span>
               </button>
+              ${window.SNCall ? SNCall.headerButtons(activeRoom) : ''}
               <button type="button" onclick="toggleGroupInfo(true)" aria-label="Info grup" class="p-2 rounded-full hover:bg-white/15 active:bg-white/20 cursor-pointer shrink-0"><i data-lucide="info" class="w-5 h-5"></i></button>
             </div>
             <div class="wa-chat-wallpaper relative flex-1 min-h-0">
@@ -8215,6 +8228,7 @@
                   <h3 class="font-display font-extrabold text-sm truncate">${escapeHtml(activeRoom.name)}</h3>
                   <p id="groupHeaderStatus" data-room-id="${rid}" class="text-[11px] text-white/80 truncate">memuat...</p>
                 </div>
+                ${window.SNCall ? SNCall.headerButtons(activeRoom) : ''}
               </div>
               <div class="wa-chat-wallpaper relative">
                 <div id="groupChatFeed" data-room-id="${rid}" class="space-y-1.5 h-[26rem] overflow-y-auto overscroll-contain px-3 py-3" style="overflow-anchor:none"></div>
@@ -11355,5 +11369,223 @@
       return { LABEL, pick, html, view };
     })();
   </script>
+
+<script>
+/* ===== Grup Privat (dibuat admin) + Telepon Grup (WebRTC suara) ===== */
+(function () {
+  const meEmail = () => String((getActiveUserRecord() || {}).email || '').toLowerCase();
+  const isAdm = () => { const u = getActiveUserRecord(); return Boolean(u && u.role === 'admin'); };
+  const findRoom = (id) => (window.STUDY_ROOMS || []).find((r) => String(r.id) === String(id));
+  const nameOf = (email) => { const u = (window.USERS || []).find((x) => String(x.email).toLowerCase() === email); return (u && u.name) || String(email).split('@')[0]; };
+  const cloud = () => window.__SN_CLOUD__;
+
+  window.canSeeRoom = function (rm) {
+    if (!rm || !rm.private) return true;
+    const me = meEmail();
+    if (!me) return false;
+    return isAdm() || String(rm.creatorEmail || '').toLowerCase() === me || isRoomMember(rm, me) || (rm.allowedEmails || []).map((e) => String(e).toLowerCase()).includes(me);
+  };
+
+  function pickerHtml(id, selected) {
+    const me = meEmail();
+    const users = (window.USERS || []).filter((u) => u.email && String(u.email).toLowerCase() !== me);
+    return `<input type="search" placeholder="Cari akun..." oninput="SNGroup.filterPick('${id}', this.value)" class="w-full mb-1.5 px-3 py-2 rounded-xl bg-white border border-brand-border text-xs focus:outline-none focus:border-brand-green">
+      <div id="${id}List" class="max-h-44 overflow-y-auto space-y-1">${users.map((u) => {
+        const e = String(u.email).toLowerCase();
+        return `<label data-q="${escapeHtml((u.name + ' ' + e).toLowerCase())}" class="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-white border border-brand-border text-xs cursor-pointer">
+          <input type="checkbox" class="sn-pick accent-emerald-600" value="${escapeHtml(e)}" ${selected.has(e) ? 'checked' : ''}>
+          <span class="font-semibold text-brand-ink truncate">${escapeHtml(u.name || e)}</span><span class="text-slate-400 truncate">${escapeHtml(e)}</span></label>`;
+      }).join('') || '<p class="text-xs text-slate-400">Belum ada akun lain.</p>'}</div>`;
+  }
+  const picked = (root) => Array.from(root.querySelectorAll('.sn-pick:checked')).map((c) => c.value);
+
+  window.SNGroup = {
+    filterPick(id, q) { q = q.toLowerCase(); document.querySelectorAll('#' + id + 'List label').forEach((l) => { l.style.display = l.dataset.q.includes(q) ? '' : 'none'; }); },
+    prepareCreate() {
+      const box = document.getElementById('privateRoomBox'); if (!box) return;
+      box.classList.toggle('hidden', !isAdm());
+      const pk = document.getElementById('newRoomPickerBox');
+      pk.innerHTML = pickerHtml('newRoomPick', new Set());
+      pk.classList.add('hidden');
+      const c = document.getElementById('newRoomPrivate'); if (c) c.checked = false;
+    },
+    togglePrivate() { document.getElementById('newRoomPickerBox').classList.toggle('hidden', !document.getElementById('newRoomPrivate').checked); },
+    applyPrivate(room) {
+      const c = document.getElementById('newRoomPrivate');
+      if (!isAdm() || !c || !c.checked) return;
+      const emails = picked(document.getElementById('newRoomPickerBox'));
+      room.private = true;
+      room.allowedEmails = [String(room.creatorEmail).toLowerCase(), ...emails];
+      emails.forEach((e) => room.members.push({ name: nameOf(e), email: e, roleLabel: 'Anggota', joinedAt: 'Hari ini' }));
+    },
+    openManage(roomId) {
+      const room = findRoom(roomId); if (!room || !isAdm()) return;
+      const sel = new Set((room.allowedEmails || []).map((e) => String(e).toLowerCase()));
+      const ov = document.createElement('div');
+      ov.id = 'snManageOv'; ov.className = 'fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60';
+      ov.innerHTML = `<div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl">
+        <h3 class="font-display font-extrabold text-base text-brand-ink">Kelola Anggota Grup Privat</h3>
+        <p class="text-[11px] text-slate-500 mb-3">Hanya akun yang dicentang yang bisa melihat &amp; masuk grup ini.</p>
+        <div id="snManagePicker">${pickerHtml('snManage', sel)}</div>
+        <div class="flex justify-end gap-2 mt-4">
+          <button type="button" onclick="document.getElementById('snManageOv').remove()" class="px-4 py-2 rounded-2xl bg-brand-bg border border-brand-border text-xs font-bold cursor-pointer">Batal</button>
+          <button type="button" onclick="SNGroup.saveManage('${escapeHtml(room.id)}')" class="px-5 py-2 rounded-2xl bg-brand-green text-white text-xs font-extrabold cursor-pointer">Simpan</button>
+        </div></div>`;
+      document.body.appendChild(ov);
+    },
+    saveManage(roomId) {
+      const room = findRoom(roomId); if (!room) return;
+      const creator = String(room.creatorEmail || '').toLowerCase();
+      const emails = picked(document.getElementById('snManagePicker'));
+      room.private = true;
+      room.allowedEmails = [creator, ...emails.filter((e) => e !== creator)];
+      const keep = (room.members || []).filter((m) => room.allowedEmails.includes(String(m.email).toLowerCase()));
+      emails.forEach((e) => { if (!keep.some((m) => String(m.email).toLowerCase() === e)) keep.push({ name: nameOf(e), email: e, roleLabel: 'Anggota', joinedAt: 'Hari ini' }); });
+      room.members = keep;
+      persistStore();
+      if (cloud() && cloud().ready) cloud().pushDoc('sn_study_rooms', room.id, room);
+      document.getElementById('snManageOv').remove();
+      renderStudyRoomsSection();
+      showToast('Anggota grup diperbarui.');
+    }
+  };
+
+  /* ---------- Telepon grup ---------- */
+  let cur = null; const notified = new Set();
+  const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+  const fresh = (c) => c && c.active && Date.now() - Number(c.startedAt || 0) < 3 * 3600 * 1000;
+
+  function send(t, to, data) {
+    const sig = { id: 'S' + Date.now() + Math.random().toString(36).slice(2, 7), t, from: meEmail(), to: to || '*', data: data ? JSON.stringify(data) : '', ts: Date.now() };
+    return cloud().appendToArray('sn_study_rooms', cur.roomId, 'callSignals', sig, { id: cur.roomId });
+  }
+  function makePc(peer) {
+    const pc = new RTCPeerConnection(ICE);
+    cur.stream.getTracks().forEach((tr) => pc.addTrack(tr, cur.stream));
+    pc.onicecandidate = (e) => { if (e.candidate) send('ice', peer, e.candidate.toJSON()); };
+    pc.ontrack = (e) => {
+      let a = document.getElementById('snAudio-' + peer);
+      if (!a) { a = document.createElement('audio'); a.id = 'snAudio-' + peer; a.autoplay = true; document.body.appendChild(a); }
+      a.srcObject = e.streams[0];
+    };
+    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) drop(peer); else render(); };
+    cur.pcs[peer] = pc; cur.iceQ[peer] = [];
+    return pc;
+  }
+  function drop(peer) {
+    if (!cur) return;
+    try { cur.pcs[peer] && cur.pcs[peer].close(); } catch (e) {}
+    delete cur.pcs[peer];
+    const a = document.getElementById('snAudio-' + peer); if (a) a.remove();
+    render();
+  }
+  async function handle(s) {
+    const f = s.from;
+    if (s.t === 'join') {
+      if (cur.pcs[f]) drop(f);
+      const pc = makePc(f);
+      await pc.setLocalDescription(await pc.createOffer());
+      send('offer', f, pc.localDescription);
+    } else if (s.t === 'offer') {
+      if (cur.pcs[f]) drop(f);
+      const pc = makePc(f);
+      await pc.setRemoteDescription(JSON.parse(s.data));
+      for (const c of cur.iceQ[f]) await pc.addIceCandidate(c).catch(() => {});
+      cur.iceQ[f] = [];
+      await pc.setLocalDescription(await pc.createAnswer());
+      send('answer', f, pc.localDescription);
+    } else if (s.t === 'answer') {
+      const pc = cur.pcs[f];
+      if (pc && !pc.currentRemoteDescription) {
+        await pc.setRemoteDescription(JSON.parse(s.data));
+        for (const c of cur.iceQ[f] || []) await pc.addIceCandidate(c).catch(() => {});
+        cur.iceQ[f] = [];
+      }
+    } else if (s.t === 'ice') {
+      const pc = cur.pcs[f], c = JSON.parse(s.data);
+      if (pc && pc.remoteDescription) pc.addIceCandidate(c).catch(() => {}); else if (cur.iceQ[f]) cur.iceQ[f].push(c);
+      else cur.iceQ[f] = [c];
+    } else if (s.t === 'leave') drop(f);
+  }
+  function render() {
+    let el = document.getElementById('snCallPanel');
+    const rid = typeof state !== 'undefined' ? state.activeStudyRoomId : null;
+    const aroom = rid && findRoom(rid);
+    const canJoin = !cur && aroom && fresh(aroom.call) && isRoomMember(aroom, meEmail());
+    if (!cur && !canJoin) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'snCallPanel'; el.className = 'fixed z-[65] right-3 bottom-3 w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[#0B5D52] text-white shadow-2xl p-3'; document.body.appendChild(el); }
+    if (cur) {
+      const room = findRoom(cur.roomId);
+      const peers = Object.keys(cur.pcs);
+      el.innerHTML = `<div class="flex items-center gap-2 mb-2"><span class="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
+        <p class="text-xs font-extrabold truncate flex-1">Telepon • ${escapeHtml(room ? room.name : 'Grup')}</p></div>
+        <p class="text-[11px] text-white/80 mb-2 truncate">Kamu${peers.length ? ', ' + peers.map((e) => escapeHtml(nameOf(e).split(' ')[0])).join(', ') : ' (menunggu anggota lain...)'}</p>
+        <div class="flex gap-2">
+          <button type="button" onclick="SNCall.mute()" class="flex-1 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold cursor-pointer">${cur.muted ? 'Aktifkan Mic' : 'Matikan Mic'}</button>
+          <button type="button" onclick="SNCall.leave()" class="flex-1 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-xs font-bold cursor-pointer">Tutup</button></div>`;
+    } else {
+      el.innerHTML = `<p class="text-xs font-extrabold mb-1">Telepon grup berlangsung</p><p class="text-[11px] text-white/80 mb-2 truncate">Dimulai oleh ${escapeHtml(aroom.call.by || 'anggota')}</p>
+        <button type="button" onclick="SNCall.start('${escapeHtml(aroom.id)}')" class="w-full py-2 rounded-xl bg-emerald-400 text-[#063d35] text-xs font-extrabold cursor-pointer">Gabung</button>`;
+    }
+  }
+
+  window.SNCall = {
+    headerButtons(room) {
+      const rid = escapeHtml(room.id); let h = '';
+      if (isRoomMember(room, meEmail())) h += `<button type="button" onclick="SNCall.start('${rid}')" title="Telepon grup" aria-label="Telepon grup" class="p-2 rounded-full hover:bg-white/15 active:bg-white/20 cursor-pointer shrink-0"><i data-lucide="phone" class="w-5 h-5"></i></button>`;
+      if (room.private && isAdm()) h += `<button type="button" onclick="SNGroup.openManage('${rid}')" title="Kelola anggota" aria-label="Kelola anggota" class="p-2 rounded-full hover:bg-white/15 active:bg-white/20 cursor-pointer shrink-0"><i data-lucide="user-plus" class="w-5 h-5"></i></button>`;
+      return h;
+    },
+    async start(roomId) {
+      if (cur) { showToast('Kamu sedang dalam panggilan.'); return; }
+      const room = findRoom(roomId);
+      if (!room || !isRoomMember(room, meEmail())) { showToast('Hanya anggota grup yang bisa menelepon.'); return; }
+      if (!cloud() || !cloud().ready) { showToast('Telepon butuh koneksi cloud aktif.'); return; }
+      if (!navigator.mediaDevices || !window.RTCPeerConnection) { showToast('Browser ini tidak mendukung telepon.'); return; }
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch (e) { showToast('Izin mikrofon ditolak. Aktifkan mikrofon untuk menelepon.'); return; }
+      if (!fresh(room.call)) {
+        room.call = { active: true, by: getCurrentActorInfo().name, startedAt: Date.now() };
+        room.callSignals = [];
+        await cloud().pushDoc('sn_study_rooms', room.id, room);
+      }
+      cur = { roomId: room.id, stream, pcs: {}, iceQ: {}, muted: false, processed: new Set((room.callSignals || []).map((x) => x.id)) };
+      await send('join');
+      render();
+    },
+    mute() { if (!cur) return; cur.muted = !cur.muted; cur.stream.getAudioTracks().forEach((t) => { t.enabled = !cur.muted; }); render(); },
+    async leave() {
+      if (!cur) return;
+      const c = cur, room = findRoom(c.roomId), others = Object.keys(c.pcs).length;
+      try { await send('leave'); } catch (e) {}
+      Object.keys(c.pcs).forEach((p) => { try { c.pcs[p].close(); } catch (e) {} const a = document.getElementById('snAudio-' + p); if (a) a.remove(); });
+      c.stream.getTracks().forEach((t) => t.stop());
+      cur = null;
+      if (room && others === 0) { room.call = null; room.callSignals = []; cloud().pushDoc('sn_study_rooms', room.id, room); }
+      render();
+    },
+    onSync() {
+      const me = meEmail();
+      (window.STUDY_ROOMS || []).forEach((r) => {
+        const k = r.id + ':' + (r.call && r.call.startedAt);
+        if (!cur && fresh(r.call) && isRoomMember(r, me) && r.call.by !== getCurrentActorInfo().name && !notified.has(k)) { notified.add(k); showToast('Telepon grup dimulai di ' + r.name); }
+      });
+      if (cur) {
+        const room = findRoom(cur.roomId);
+        const sigs = ((room && room.callSignals) || []).slice().sort((a, b) => a.ts - b.ts);
+        for (const s of sigs) {
+          if (cur.processed.has(s.id)) continue;
+          cur.processed.add(s.id);
+          if (s.from === me || (s.to !== '*' && s.to !== me)) continue;
+          handle(s).catch((e) => console.warn('call signal error', e));
+        }
+      }
+      render();
+    }
+  };
+  window.addEventListener('pagehide', () => { if (cur) window.SNCall.leave(); });
+})();
+</script>
 </body>
 </html>
