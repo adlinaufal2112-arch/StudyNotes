@@ -3089,7 +3089,7 @@
         if (window.__SN_checkQuota && window.__SN_checkQuota(err)) return;
         console.warn(`Firestore listener [${colName}]:`, err?.message || err);
         // Ditolak Rules untuk koleksi yang memang dibatasi (mis. pengunjung tamu): bukan masalah koneksi.
-        const RESTRICTED = ['sn_users', 'sn_orders', 'sn_withdrawals', 'sn_admin_withdrawals', 'sn_login_logs', 'sn_chats'];
+        const RESTRICTED = ['sn_users', 'sn_orders', 'sn_withdrawals', 'sn_admin_withdrawals', 'sn_login_logs', 'sn_chats', 'sn_premium_items'];
         if (err && err.code === 'permission-denied' && RESTRICTED.indexOf(colName) !== -1) return;
         updateCloudStatusUI(false, 'Local Mode');
       };
@@ -3186,7 +3186,7 @@
             }
             // Kolom milik server (akses PDF, status referral, peran) tidak boleh ditulis dari browser non-admin.
             if (colName === 'sn_users' && payload && window.__SN_IS_ADMIN__ !== true) {
-              const { purchasedIds: _p1, referralDiscountUsed: _p2, referralDiscountActive: _p3, role: _p4, ...safe } = payload;
+              const { purchasedIds: _p1, referralDiscountUsed: _p2, referralDiscountActive: _p3, role: _p4, premiumUntil: _p5, premiumPlan: _p6, ...safe } = payload;
               payload = safe;
             }
             try {
@@ -3415,6 +3415,8 @@
           if (typeof window.normalizeAndSortLoginLogs === 'function') window.normalizeAndSortLoginLogs();
           if (typeof window.refreshAdminPresenceUI === 'function') window.refreshAdminPresenceUI();
         });
+        bindCol('sn_premium_plans', 'id', 'PREMIUM_PLANS', () => { if (window.SNPremium) window.SNPremium.refresh(); });
+        bindCol('sn_premium_items', 'id', 'PREMIUM_ITEMS', () => { if (window.SNPremium) window.SNPremium.refresh(); });
         bindCol('sn_reviews', 'id', 'REVIEWS', () => {
           if (typeof window.recalculateAllProductRatings === 'function') window.recalculateAllProductRatings(false);
           if (typeof window.renderProducts === 'function') window.renderProducts();
@@ -11695,5 +11697,544 @@
   };
 })();
 </script>
+<!-- ===================================================================== -->
+<!-- PREMIUM ADDON v1 — tempel TEPAT SEBELUM </body> (setelah script terakhir) -->
+<!-- Isi: tampilan otomatis (tanpa tombol Komputer/Mobile), Premium Hub (Bank Soal, -->
+<!-- TryOut, Video Belajar, Catatan Belajar), tombol Premium di header & tab Profil, -->
+<!-- tema premium otomatis, dan tab "Premium" di Admin (paket, konten, member). -->
+<!-- ===================================================================== -->
+<style>
+/* ---------- Tampilan otomatis mengikuti perangkat ---------- */
+#viewModeSwitcher{display:none!important}
+body.view-mobile-mode{padding:0!important;display:block!important;background:transparent!important}
+body.view-mobile-mode #appViewportFrame{max-width:100%!important;border:0!important;border-radius:0!important;box-shadow:none!important;min-height:100vh!important}
+body.view-mobile-mode #appViewportFrame header{border-radius:0!important}
+
+/* ---------- Tema akun premium (header, avatar, nav) ---------- */
+body.sn-premium header{border-bottom:1px solid transparent!important;border-image:linear-gradient(90deg,#8a6a1f,#e9cf86,#8a6a1f) 1}
+body.sn-premium header .text-\[\#157F68\]{color:#b8913a}
+body.sn-premium #authHeaderSlot .sn-pf-desk>button>span:first-child{background:linear-gradient(135deg,#f1dc9b,#b8913a);color:#2a1d02}
+body.sn-premium #mobileNavBtnProfile{color:#b8913a}
+
+/* ---------- Tombol Premium di header ---------- */
+#snpHeaderBtn{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:16px;font:800 12px "Plus Jakarta Sans",Inter,sans-serif;cursor:pointer;border:1px solid rgba(184,145,58,.55);background:linear-gradient(135deg,#fbf0c9,#e9cf86);color:#3a2a05;white-space:nowrap}
+#snpHeaderBtn:hover{filter:brightness(1.04)}
+#snpHeaderBtn.on{background:linear-gradient(135deg,#0f2a1e,#07140f);color:#e9cf86;border-color:#b8913a}
+@media (max-width:420px){#snpHeaderBtn{padding:8px 9px}#snpHeaderBtn .snp-lbl{display:none}}
+
+/* ---------- Strip premium di Market ---------- */
+#snpStrip{margin:12px auto 0;max-width:72rem;padding:0 16px;width:100%}
+#snpStrip .in{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 16px;border-radius:18px;font:600 13px Inter,sans-serif;background:linear-gradient(110deg,#07140f,#12301f);color:#f1ead6;border:1px solid rgba(201,162,75,.4)}
+#snpStrip button{border:0;border-radius:12px;padding:7px 14px;font:800 12px "Plus Jakarta Sans",Inter,sans-serif;cursor:pointer;background:linear-gradient(135deg,#f6e4a6,#c9a24b);color:#2a1d02}
+
+/* ---------- Premium Hub ---------- */
+#pageViewPremium{background:radial-gradient(1000px 500px at 85% -5%,rgba(201,162,75,.14),transparent 60%),#07140f;color:#e9e4d2;min-height:70vh}
+.snp-wrap{max-width:72rem;margin:0 auto;padding:22px 16px 56px}
+.snp-serif{font-family:"Instrument Serif",Georgia,serif;font-weight:400}
+.snp-hero{border-radius:28px;padding:34px 28px;border:1px solid rgba(201,162,75,.28);background:linear-gradient(150deg,#0e2a1d 0%,#0a1c14 60%,#07140f 100%)}
+.snp-hero h1{font-size:clamp(30px,5vw,50px);line-height:1.08;letter-spacing:-.01em;color:#f6f0dc;max-width:18ch}
+.snp-hero p{color:#b9c4b4;font-size:14.5px;line-height:1.65;max-width:52ch;margin-top:12px}
+.snp-crown{width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#f6e4a6,#b8913a);color:#2a1d02;margin-bottom:16px}
+.snp-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:14px;padding:12px 20px;font:800 13.5px "Plus Jakarta Sans",Inter,sans-serif;cursor:pointer;background:linear-gradient(135deg,#f6e4a6,#c9a24b);color:#2a1d02}
+.snp-btn:disabled{opacity:.6;cursor:wait}
+.snp-btn.ghost{background:transparent;color:#e9cf86;border:1px solid rgba(201,162,75,.5)}
+.snp-perks{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}
+.snp-perk{padding:16px;border-radius:18px;border:1px solid rgba(201,162,75,.18);background:rgba(255,255,255,.03)}
+.snp-perk b{display:block;font:800 14px "Plus Jakarta Sans",Inter,sans-serif;color:#f6f0dc;margin:10px 0 4px}
+.snp-perk span{font-size:12.5px;line-height:1.5;color:#a7b3a3}
+.snp-ic{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:rgba(201,162,75,.14);color:#e9cf86}
+.snp-h2{font:800 18px "Plus Jakarta Sans",Inter,sans-serif;color:#f6f0dc;margin:30px 0 4px}
+.snp-sub{font-size:13px;color:#a7b3a3}
+.snp-plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:16px}
+.snp-plan{position:relative;padding:22px;border-radius:22px;border:1px solid rgba(201,162,75,.2);background:rgba(255,255,255,.035);display:flex;flex-direction:column;gap:10px}
+.snp-plan.hot{border-color:#c9a24b;background:linear-gradient(170deg,rgba(201,162,75,.16),rgba(255,255,255,.03))}
+.snp-tag{position:absolute;top:-11px;left:18px;padding:3px 12px;border-radius:99px;font:800 11px "Plus Jakarta Sans",Inter,sans-serif;background:#c9a24b;color:#2a1d02}
+.snp-price{font:400 36px/1 "Instrument Serif",Georgia,serif;color:#f6f0dc}
+.snp-plan small{color:#a7b3a3;font-size:12px}
+.snp-tabs{display:flex;gap:6px;overflow-x:auto;padding:5px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(201,162,75,.16);margin-top:22px}
+.snp-tabs::-webkit-scrollbar{display:none}
+.snp-tab{flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 16px;border:0;border-radius:13px;background:transparent;color:#b9c4b4;font:700 13px "Plus Jakarta Sans",Inter,sans-serif;cursor:pointer;white-space:nowrap}
+.snp-tab[aria-selected=true]{background:linear-gradient(135deg,#f6e4a6,#c9a24b);color:#2a1d02}
+.snp-tab i{width:16px;height:16px}
+.snp-tools{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.snp-in{flex:1;min-width:180px;padding:10px 14px;border-radius:14px;border:1px solid rgba(201,162,75,.25);background:rgba(255,255,255,.04);color:#f1ead6;font-size:16px}
+.snp-in::placeholder{color:#7f8d7c}
+.snp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;margin-top:16px}
+.snp-card{padding:18px;border-radius:20px;border:1px solid rgba(201,162,75,.16);background:rgba(255,255,255,.035);display:flex;flex-direction:column;gap:9px}
+.snp-card h3{font:800 15px/1.35 "Plus Jakarta Sans",Inter,sans-serif;color:#f6f0dc}
+.snp-card p{font-size:12.5px;line-height:1.55;color:#a7b3a3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.snp-chip{display:inline-block;padding:2px 10px;border-radius:99px;font:700 11px "Plus Jakarta Sans",Inter,sans-serif;background:rgba(201,162,75,.14);color:#e9cf86;margin-right:6px}
+.snp-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:10px;font-size:12px;color:#8fa08b}
+.snp-stats{display:flex;gap:22px;flex-wrap:wrap;margin-top:20px}
+.snp-stats div{font-size:12.5px;color:#a7b3a3}.snp-stats b{display:block;font:400 28px "Instrument Serif",Georgia,serif;color:#f6f0dc}
+.snp-empty{grid-column:1/-1;padding:34px;text-align:center;border-radius:20px;border:1px dashed rgba(201,162,75,.3);color:#a7b3a3;font-size:13px}
+@media (max-width:760px){.snp-perks{grid-template-columns:1fr 1fr}.snp-hero{padding:26px 20px}}
+@media (max-width:420px){.snp-perks{grid-template-columns:1fr}}
+.snp-hero button:focus-visible,.snp-card button:focus-visible,.snp-tab:focus-visible,.snp-plan button:focus-visible{outline:3px solid #e9cf86;outline-offset:2px}
+
+/* ---------- Overlay (kuis, video, form admin) ---------- */
+.snp-ov{position:fixed;inset:0;z-index:1000;background:rgba(3,10,7,.86);display:flex;align-items:center;justify-content:center;padding:12px}
+.snp-box{width:100%;max-width:640px;max-height:94vh;max-height:94dvh;overflow:auto;border-radius:24px;padding:20px;background:#0c1d15;color:#e9e4d2;border:1px solid rgba(201,162,75,.3);font-family:Inter,sans-serif}
+.snp-box.wide{max-width:860px}.snp-box.light{background:#fff;color:#0f172a;border-color:#e2e8f0}
+.snp-opt{display:block;width:100%;text-align:left;padding:12px 14px;margin-top:8px;border-radius:14px;border:1px solid rgba(201,162,75,.25);background:rgba(255,255,255,.04);color:#f1ead6;font-size:14px;cursor:pointer}
+.snp-opt.sel{border-color:#e9cf86;background:rgba(201,162,75,.16)}.snp-opt.ok{border-color:#4ade80;background:rgba(74,222,128,.14)}.snp-opt.bad{border-color:#fb7185;background:rgba(251,113,133,.14)}
+.snp-nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.snp-nav button{width:32px;height:32px;border-radius:10px;border:1px solid rgba(201,162,75,.3);background:transparent;color:#e9e4d2;font-weight:700;font-size:12px;cursor:pointer}
+.snp-nav button.done{background:rgba(201,162,75,.25)}.snp-nav button.cur{border-color:#e9cf86;outline:2px solid #e9cf86}
+.snp-bar{height:6px;border-radius:9px;background:rgba(255,255,255,.1);overflow:hidden}.snp-bar>i{display:block;height:100%;background:linear-gradient(90deg,#c9a24b,#f6e4a6)}
+.snp-video{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000;margin-top:12px}.snp-video iframe,.snp-video video{position:absolute;inset:0;width:100%;height:100%;border:0}
+.snp-f{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:#475569;margin-top:10px}
+.snp-f input,.snp-f select,.snp-f textarea{border:1px solid #cbd5e1;border-radius:12px;padding:9px 12px;font-size:16px;background:#fff;color:#0f172a;font-weight:400}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+
+<script>
+(function () {
+  'use strict';
+  const esc = (s) => escapeHtml(s);
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'sn_premium_v1';
+  const TYPES = {
+    soal:    { label: 'Bank Soal',      icon: 'library',     cta: 'Latihan' },
+    tryout:  { label: 'TryOut',         icon: 'timer',       cta: 'Mulai TryOut' },
+    video:   { label: 'Video Belajar',  icon: 'circle-play', cta: 'Tonton' },
+    catatan: { label: 'Catatan Belajar', icon: 'notebook-pen', cta: 'Buka Catatan' }
+  };
+  const DEFAULT_PLANS = [
+    { id: 'PLAN-1M',  name: 'Premium 1 Bulan',  days: 30,  price: 49000,  tag: '',         desc: 'Cocok untuk persiapan ujian jangka pendek.', active: true },
+    { id: 'PLAN-3M',  name: 'Premium 3 Bulan',  days: 90,  price: 119000, tag: 'Terlaris', desc: 'Satu semester penuh, lebih hemat.', active: true },
+    { id: 'PLAN-12M', name: 'Premium 12 Bulan', days: 365, price: 399000, tag: 'Hemat',    desc: 'Dari kelas ke UTBK tanpa putus.', active: true }
+  ];
+
+  /* ---------- Data ---------- */
+  let cache = {};
+  try { cache = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
+  window.PREMIUM_PLANS = Array.isArray(window.PREMIUM_PLANS) ? window.PREMIUM_PLANS : (cache.plans || []);
+  window.PREMIUM_ITEMS = Array.isArray(window.PREMIUM_ITEMS) ? window.PREMIUM_ITEMS : (cache.items || []);
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ plans: window.PREMIUM_PLANS, items: window.PREMIUM_ITEMS })); } catch (e) {} };
+  const push = (col, id, doc) => { save(); const c = window.__SN_CLOUD__; return c && c.ready ? c.pushDoc(col, id, doc) : Promise.resolve(false); };
+  const upsert = (arr, doc) => { const i = arr.findIndex((x) => x.id === doc.id); if (i >= 0) arr[i] = doc; else arr.unshift(doc); };
+
+  const me = () => getActiveUserRecord();
+  const isPrem = (u) => Boolean(u && (u.role === 'admin' || isAdminEmail(u.email) || Number(u.premiumUntil || 0) > Date.now()));
+  const isAdm = (u) => Boolean(u && (u.role === 'admin' || isAdminEmail(u.email)));
+  const realPlans = () => (window.PREMIUM_PLANS || []).filter((p) => !p.deleted);
+  const plans = () => { const l = realPlans(); return l.length ? l : DEFAULT_PLANS; };
+  const livePlans = () => plans().filter((p) => p.active !== false).sort((a, b) => a.price - b.price);
+  const items = () => (window.PREMIUM_ITEMS || []).filter((i) => !i.deleted);
+  const fmtDate = (ms) => new Date(ms).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; } };
+  const S = { tab: 'soal', q: '', subj: 'ALL', buying: false };
+
+  /* ---------- Tampilan otomatis ---------- */
+  window.setViewportMode = function () {};
+  window.initViewportMode = function () { autoView(); };
+  function autoView() { document.body.classList.toggle('view-mobile-mode', window.innerWidth <= 640); }
+  autoView();
+  window.addEventListener('resize', autoView);
+
+  /* ---------- Halaman Premium ---------- */
+  const host = document.createElement('div');
+  host.id = 'pageViewPremium';
+  host.className = 'app-page-view hidden flex-1 w-full';
+  const profileView = $('pageViewProfile');
+  profileView.parentNode.insertBefore(host, profileView.nextSibling);
+
+  const PAGES = ['pageViewMarket', 'pageViewUsulan', 'pageViewGrup', 'pageViewDashboard', 'pageViewProfile'];
+  const _nav = window.navigateToPage;
+  window.navigateToPage = function (key, evt) {
+    if (key !== 'premium') { host.classList.add('hidden'); return _nav.apply(this, arguments); }
+    if (evt && evt.preventDefault) evt.preventDefault();
+    if (state.groupChatOpen) closeGroupChatMobile(true);
+    state.activeShortcut = 'premium';
+    PAGES.forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
+    document.querySelectorAll('.section-shortcut-btn').forEach((b) => { b.setAttribute('aria-selected', 'false'); b.className = 'section-shortcut-btn shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer text-slate-600 hover:bg-white hover:text-brand-green'; });
+    document.querySelectorAll('.mobile-nav-page-btn').forEach((b) => { b.className = 'mobile-nav-page-btn flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-display font-bold text-slate-500 hover:text-brand-green cursor-pointer'; });
+    const lbl = $('activeShortcutLabel'); if (lbl) lbl.textContent = 'Halaman Aktif: Premium';
+    host.classList.remove('hidden');
+    renderPage();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  function perks() {
+    const p = [['library', 'Bank Soal', 'Ribuan soal per mapel dengan pembahasan langkah demi langkah.'],
+      ['timer', 'TryOut', 'Simulasi ujian dengan waktu dan skor, seperti ujian sungguhan.'],
+      ['circle-play', 'Video Belajar', 'Penjelasan materi singkat yang bisa diputar ulang kapan saja.'],
+      ['notebook-pen', 'Catatan Belajar', 'Ringkasan eksklusif yang dirapikan untuk dibaca cepat.']];
+    return '<div class="snp-perks">' + p.map((x) => '<div class="snp-perk"><div class="snp-ic"><i data-lucide="' + x[0] + '" class="w-4 h-4"></i></div><b>' + x[1] + '</b><span>' + x[2] + '</span></div>').join('') + '</div>';
+  }
+
+  function paywall() {
+    const ps = livePlans();
+    const hot = ps.find((p) => p.tag) || null;
+    return '<section class="snp-hero"><div class="snp-crown"><i data-lucide="crown" class="w-5 h-5"></i></div>' +
+      '<h1 class="snp-serif">Latihan yang sama dengan ujian aslinya.</h1>' +
+      '<p>StudyNotes Premium membuka Bank Soal, TryOut, Video Belajar, dan Catatan Belajar dalam satu tempat. Akunmu otomatis berpindah ke tampilan Premium begitu pembayaran lunas.</p>' +
+      '<div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap"><button class="snp-btn" onclick="SNPremium.scrollPlans()">Lihat paket</button></div></section>' +
+      perks() +
+      '<h2 class="snp-h2" id="snpPlans">Pilih paket</h2><p class="snp-sub">Bayar sekali, akses terbuka selama masa paket. Tidak ada perpanjangan otomatis.</p>' +
+      '<div class="snp-plans">' + ps.map((p) => {
+        const perDay = Math.round(p.price / Math.max(1, p.days));
+        return '<div class="snp-plan' + (p.tag ? ' hot' : '') + '">' + (p.tag ? '<span class="snp-tag">' + esc(p.tag) + '</span>' : '') +
+          '<b style="font:800 15px \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc">' + esc(p.name) + '</b>' +
+          '<div class="snp-price">' + formatRupiah(p.price) + '</div><small>' + p.days + ' hari, sekitar ' + formatRupiah(perDay) + ' per hari</small>' +
+          '<p style="font-size:12.5px;color:#a7b3a3;line-height:1.5;flex:1">' + esc(p.desc || '') + '</p>' +
+          '<button class="snp-btn' + (p.tag ? '' : ' ghost') + '" onclick="SNPremium.buy(\'' + esc(p.id) + '\')">Pilih paket ini</button></div>';
+      }).join('') + '</div>';
+  }
+
+  function member(u) {
+    const adm = isAdm(u);
+    const until = Number(u.premiumUntil || 0);
+    const status = adm && until <= Date.now() ? 'Akses penuh sebagai admin' : 'Aktif sampai ' + fmtDate(until) + ', sisa ' + Math.max(0, Math.ceil((until - Date.now()) / 864e5)) + ' hari';
+    const cnt = (t) => items().filter((i) => i.type === t).length;
+    return '<section class="snp-hero"><div class="snp-crown"><i data-lucide="crown" class="w-5 h-5"></i></div>' +
+      '<h1 class="snp-serif">Selamat belajar, ' + esc(String(u.name || '').split(' ')[0]) + '.</h1><p>' + esc(status) + '</p>' +
+      '<div class="snp-stats">' + Object.keys(TYPES).map((t) => '<div><b>' + cnt(t) + '</b>' + TYPES[t].label + '</div>').join('') + '</div>' +
+      (adm ? '<div style="margin-top:18px"><button class="snp-btn ghost" onclick="openAdminDashboard();switchAdminTab(\'premium\')">Kelola Premium</button></div>' : '') +
+      '</section>' +
+      '<div class="snp-tabs" role="tablist" aria-label="Konten premium">' + Object.keys(TYPES).map((t) =>
+        '<button class="snp-tab" role="tab" aria-selected="' + (S.tab === t) + '" onclick="SNPremium.tab(\'' + t + '\')"><i data-lucide="' + TYPES[t].icon + '"></i>' + TYPES[t].label + '</button>').join('') + '</div>' +
+      '<div class="snp-tools"><input class="snp-in" type="search" id="snpQ" placeholder="Cari judul atau mata pelajaran" value="' + esc(S.q) + '" oninput="SNPremium.setQ(this.value)">' +
+      '<select class="snp-in" style="flex:0 0 auto" id="snpSubj" onchange="SNPremium.setSubj(this.value)"></select></div>' +
+      '<div class="snp-grid" id="snpGrid"></div>';
+  }
+
+  function renderPage() {
+    const u = me();
+    host.innerHTML = '<div class="snp-wrap">' + (isPrem(u) ? member(u) : paywall()) + '</div>';
+    if (isPrem(u)) renderGrid(true);
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function renderGrid(withSubjects) {
+    const grid = $('snpGrid'); if (!grid) return;
+    const list = items().filter((i) => i.type === S.tab);
+    if (withSubjects) {
+      const subs = Array.from(new Set(list.map((i) => i.subject).filter(Boolean))).sort();
+      if (S.subj !== 'ALL' && !subs.includes(S.subj)) S.subj = 'ALL';
+      $('snpSubj').innerHTML = '<option value="ALL">Semua mapel</option>' + subs.map((s) => '<option value="' + esc(s) + '"' + (s === S.subj ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
+    }
+    const q = S.q.toLowerCase();
+    const shown = list.filter((i) => (S.subj === 'ALL' || i.subject === S.subj) && (!q || (i.title + ' ' + i.subject + ' ' + (i.desc || '')).toLowerCase().includes(q)));
+    grid.innerHTML = shown.length ? shown.map(card).join('') :
+      '<div class="snp-empty">' + (list.length ? 'Tidak ada hasil yang cocok. Coba kata kunci lain.' : 'Belum ada ' + TYPES[S.tab].label + '. Konten baru ditambahkan admin secara berkala.') + '</div>';
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function card(i) {
+    const nQ = (i.questions || []).length;
+    const meta = i.type === 'soal' || i.type === 'tryout' ? nQ + ' soal' + (i.type === 'tryout' && i.minutes ? ', ' + i.minutes + ' menit' : '') : i.type === 'video' && i.minutes ? i.minutes + ' menit' : '';
+    const best = bestScore(i.id);
+    return '<article class="snp-card"><div><span class="snp-chip">' + esc(i.level || 'Umum') + '</span><span class="snp-chip">' + esc(i.subject || '-') + '</span></div>' +
+      '<h3>' + esc(i.title) + '</h3><p>' + esc(i.desc || '') + '</p>' +
+      '<div class="snp-meta"><span>' + esc(meta) + (best != null ? (meta ? ', ' : '') + 'skor terbaik ' + best : '') + '</span>' +
+      '<button class="snp-btn" style="padding:8px 14px;font-size:12px" onclick="SNPremium.open(\'' + esc(i.id) + '\')">' + TYPES[i.type].cta + '</button></div></article>';
+  }
+
+  /* ---------- Skor ---------- */
+  const scoreKey = () => 'sn_prem_score_' + String((me() || {}).email || '').toLowerCase();
+  function bestScore(id) { try { const v = (JSON.parse(localStorage.getItem(scoreKey()) || '{}') || {})[id]; return v == null ? null : v; } catch (e) { return null; } }
+  function saveScore(id, sc) { try { const m = JSON.parse(localStorage.getItem(scoreKey()) || '{}') || {}; m[id] = Math.max(sc, m[id] || 0); localStorage.setItem(scoreKey(), JSON.stringify(m)); } catch (e) {} }
+
+  /* ---------- Overlay ---------- */
+  function overlay(inner, cls) {
+    const el = document.createElement('div');
+    el.className = 'snp-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    el.innerHTML = '<div class="snp-box ' + (cls || '') + '">' + inner + '</div>';
+    document.body.appendChild(el);
+    el.close = () => { if (el.onclose) el.onclose(); el.remove(); };
+    el.addEventListener('mousedown', (e) => { if (e.target === el && !el.lock) el.close(); });
+    return el;
+  }
+
+  function openQuiz(it) {
+    const qs = it.questions || [];
+    if (!qs.length) { showToast('Soal untuk materi ini belum diisi admin.'); return; }
+    const tryout = it.type === 'tryout';
+    const st = { i: 0, a: new Array(qs.length).fill(-1), left: tryout ? Math.round((Number(it.minutes) || Math.ceil(qs.length * 1.5)) * 60) : 0, done: false };
+    const el = overlay('', 'wide'); el.lock = true;
+    const box = el.firstChild; let timer = null;
+    el.onclose = () => clearInterval(timer);
+    const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    function finish() {
+      st.done = true; clearInterval(timer);
+      const ok = qs.reduce((n, q, k) => n + (st.a[k] === q.key ? 1 : 0), 0);
+      const sc = Math.round(ok / qs.length * 100);
+      saveScore(it.id, sc); renderGrid();
+      box.innerHTML = '<h3 class="snp-serif" style="font-size:30px;color:#f6f0dc">Skor kamu ' + sc + '</h3><p class="snp-sub">' + ok + ' benar dari ' + qs.length + ' soal.</p>' +
+        '<div style="margin-top:14px">' + qs.map((q, k) => '<div style="padding:12px 0;border-top:1px solid rgba(201,162,75,.18)"><p style="font-size:13.5px;color:#f6f0dc"><b>' + (k + 1) + '.</b> ' + esc(q.q) + '</p>' +
+          '<p style="font-size:12.5px;margin-top:4px;color:' + (st.a[k] === q.key ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + (st.a[k] < 0 ? 'kosong' : esc(q.opts[st.a[k]])) + '</p>' +
+          (st.a[k] !== q.key ? '<p style="font-size:12.5px;color:#4ade80">Kunci: ' + esc(q.opts[q.key]) + '</p>' : '') +
+          (q.exp ? '<p style="font-size:12.5px;color:#a7b3a3;margin-top:4px">Pembahasan: ' + esc(q.exp) + '</p>' : '') + '</div>').join('') + '</div>' +
+        '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="snp-btn" id="snpDone">Selesai</button></div>';
+      box.querySelector('#snpDone').onclick = () => el.close();
+    }
+    function draw() {
+      const q = qs[st.i]; const picked = st.a[st.i];
+      const reveal = !tryout && picked >= 0;
+      box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font:800 14px \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc">' + esc(it.title) + '</b>' +
+        (tryout ? '<span id="snpT" style="font:800 14px Inter;color:#e9cf86">' + mmss(st.left) + '</span>' : '') +
+        '<button id="snpX" aria-label="Tutup" style="background:none;border:0;color:#a7b3a3;font-size:22px;cursor:pointer">×</button></div>' +
+        '<div class="snp-bar" style="margin-top:10px"><i style="width:' + Math.round((st.i + 1) / qs.length * 100) + '%"></i></div>' +
+        '<p style="margin-top:16px;font-size:15px;line-height:1.6;color:#f6f0dc">Soal ' + (st.i + 1) + ' dari ' + qs.length + '</p><p style="font-size:16px;line-height:1.65;margin-top:4px;white-space:pre-wrap">' + esc(q.q) + '</p>' +
+        q.opts.map((o, k) => '<button class="snp-opt ' + (reveal ? (k === q.key ? 'ok' : (k === picked ? 'bad' : '')) : (k === picked ? 'sel' : '')) + '" data-k="' + k + '"><b>' + String.fromCharCode(65 + k) + '.</b> ' + esc(o) + '</button>').join('') +
+        (reveal && q.exp ? '<p style="margin-top:12px;font-size:13px;color:#cdd6c9;line-height:1.6"><b>Pembahasan:</b> ' + esc(q.exp) + '</p>' : '') +
+        (tryout ? '<div class="snp-nav">' + qs.map((_, k) => '<button class="' + (st.a[k] >= 0 ? 'done ' : '') + (k === st.i ? 'cur' : '') + '" data-n="' + k + '">' + (k + 1) + '</button>').join('') + '</div>' : '') +
+        '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:16px"><button class="snp-btn ghost" id="snpP"' + (st.i === 0 ? ' disabled' : '') + '>Sebelumnya</button>' +
+        (st.i === qs.length - 1 ? '<button class="snp-btn" id="snpF">Selesai dan lihat skor</button>' : '<button class="snp-btn" id="snpN">Berikutnya</button>') + '</div>';
+      box.querySelectorAll('.snp-opt').forEach((b) => b.onclick = () => { if (reveal) return; st.a[st.i] = +b.dataset.k; draw(); });
+      box.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => { st.i = +b.dataset.n; draw(); });
+      box.querySelector('#snpX').onclick = () => { if (confirm('Keluar dari latihan? Jawabanmu tidak disimpan.')) el.close(); };
+      box.querySelector('#snpP').onclick = () => { st.i--; draw(); };
+      const n = box.querySelector('#snpN'); if (n) n.onclick = () => { st.i++; draw(); };
+      const f = box.querySelector('#snpF'); if (f) f.onclick = () => { if (st.a.includes(-1) && !confirm('Masih ada soal yang belum dijawab. Selesaikan sekarang?')) return; finish(); };
+    }
+    draw();
+    if (tryout) timer = setInterval(() => { st.left--; const t = box.querySelector('#snpT'); if (t) t.textContent = mmss(Math.max(0, st.left)); if (st.left <= 0 && !st.done) { showToast('Waktu habis. Jawabanmu dikumpulkan otomatis.'); finish(); } }, 1000);
+  }
+
+  function embed(url) {
+    try {
+      const u = new URL(url); if (!/^https?:$/.test(u.protocol)) return '';
+      const h = u.hostname.replace(/^www\./, ''); let id = '';
+      if (h === 'youtu.be') id = u.pathname.slice(1);
+      else if (h.endsWith('youtube.com')) id = u.searchParams.get('v') || ((u.pathname.match(/\/(embed|shorts)\/([\w-]+)/) || [])[2] || '');
+      if (id && /^[\w-]{6,20}$/.test(id)) return '<iframe src="https://www.youtube-nocookie.com/embed/' + id + '?rel=0" allowfullscreen allow="accelerometer;encrypted-media;picture-in-picture" title="Video"></iframe>';
+      if (/\.(mp4|webm)$/i.test(u.pathname)) return '<video controls controlsList="nodownload" src="' + esc(u.href) + '"></video>';
+    } catch (e) {}
+    return '';
+  }
+
+  function openItem(id) {
+    const it = items().find((x) => x.id === id); if (!it) return;
+    if (!isPrem(me())) { showToast('Fitur ini khusus akun Premium.'); return; }
+    if (it.type === 'soal' || it.type === 'tryout') return openQuiz(it);
+    const url = safeUrl(it.url);
+    const el = overlay('', it.type === 'video' ? 'wide' : '');
+    const head = '<div style="display:flex;justify-content:space-between;gap:10px"><div><span class="snp-chip">' + esc(it.level || 'Umum') + '</span><span class="snp-chip">' + esc(it.subject || '') + '</span>' +
+      '<h3 style="font:800 17px/1.35 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc;margin-top:8px">' + esc(it.title) + '</h3></div><button id="snpX" aria-label="Tutup" style="background:none;border:0;color:#a7b3a3;font-size:24px;cursor:pointer;align-self:flex-start">×</button></div>';
+    let body = '';
+    if (it.type === 'video') {
+      const e = url ? embed(url) : '';
+      body = (e ? '<div class="snp-video">' + e + '</div>' : (url ? '<p class="snp-sub" style="margin-top:12px">Video ini dibuka di tab baru.</p>' : '<p class="snp-sub" style="margin-top:12px">Link video belum diisi admin.</p>')) +
+        (it.desc ? '<p style="margin-top:12px;font-size:13.5px;line-height:1.6;color:#cdd6c9">' + esc(it.desc) + '</p>' : '') +
+        (url && !e ? '<a class="snp-btn" style="margin-top:12px;text-decoration:none" target="_blank" rel="noopener noreferrer" href="' + esc(url) + '">Buka video</a>' : '');
+    } else {
+      body = (it.body ? '<div style="margin-top:12px;font-size:14px;line-height:1.75;color:#e9e4d2;white-space:pre-wrap">' + esc(it.body) + '</div>' : (it.desc ? '<p style="margin-top:12px;font-size:13.5px;line-height:1.6;color:#cdd6c9">' + esc(it.desc) + '</p>' : '')) +
+        (url ? '<a class="snp-btn" style="margin-top:14px;text-decoration:none" target="_blank" rel="noopener noreferrer" href="' + esc(url) + '">Buka berkas catatan</a>' : '');
+    }
+    el.firstChild.innerHTML = head + body;
+    el.querySelector('#snpX').onclick = () => el.close();
+    el.onclose = () => { const v = el.querySelector('video'); if (v) v.pause(); };
+  }
+
+  /* ---------- Pembelian ---------- */
+  async function buy(planId) {
+    const u = me(); const A = window.__SN_AUTH__;
+    if (!u || !A || !A.currentEmail()) { openAuthModal('login'); showToast('Masuk dulu untuk berlangganan Premium.'); return; }
+    const p = plans().find((x) => x.id === planId); if (!p) return;
+    if (!confirm('Beli ' + p.name + ' seharga ' + formatRupiah(p.price) + '?')) return;
+    showToast('Menyiapkan pembayaran...');
+    try {
+      const token = await A.getIdToken();
+      const [snap, resp] = await Promise.all([loadMidtransSnap(), fetch('/api/midtrans-token', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ planId }) })]);
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.token) throw new Error(data.error || (resp.status === 404 ? 'Server pembayaran Premium belum dipasang (api/_lib/premium.js).' : 'Gagal membuat transaksi (HTTP ' + resp.status + ').'));
+      S.buying = true;
+      snap.pay(data.token, {
+        onSuccess: () => { showToast('Pembayaran diterima. Mengaktifkan Premium...'); waitPremium(data.orderId); },
+        onPending: () => showToast('Menunggu pembayaran selesai. Premium aktif otomatis setelah lunas.'),
+        onError: () => { S.buying = false; showToast('Pembayaran gagal. Silakan coba lagi.'); },
+        onClose: () => showToast('Jendela pembayaran ditutup sebelum selesai.')
+      });
+    } catch (e) { showToast(e && e.message ? e.message : 'Terjadi kesalahan saat memulai pembayaran.'); }
+  }
+  async function waitPremium(orderId) {
+    for (let i = 0; i < 40; i++) { if (isPrem(me())) return; if (orderId && i % 3 === 1) { try { const t = await window.__SN_AUTH__.getIdToken(); await fetch('/api/midtrans-token', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify({ premiumOrderId: orderId }) }); } catch (e) {} } await new Promise((r) => setTimeout(r, 2000)); }
+    showToast('Pembayaran belum terkonfirmasi. Jika sudah membayar, Premium aktif otomatis dalam beberapa menit.');
+  }
+
+  /* ---------- Tombol header, strip Market, tema ---------- */
+  const hb = document.createElement('button');
+  hb.type = 'button'; hb.id = 'snpHeaderBtn';
+  hb.onclick = () => navigateToPage('premium');
+  const slot = $('authHeaderSlot'); slot.parentNode.insertBefore(hb, slot);
+  const strip = document.createElement('div'); strip.id = 'snpStrip';
+  $('pageViewMarket').insertBefore(strip, $('pageViewMarket').firstChild);
+
+  let lastKey = '', wasPrem = false;
+  function tick() {
+    const u = me(); const p = isPrem(u);
+    document.body.classList.toggle('sn-premium', p);
+    hb.className = p ? 'on' : ''; hb.id = 'snpHeaderBtn';
+    hb.innerHTML = '<i data-lucide="crown" class="w-4 h-4"></i><span class="snp-lbl">' + (p ? 'Premium Hub' : 'Premium') + '</span>';
+    strip.innerHTML = '<div class="in"><span>' + (p ? 'Akunmu Premium. Bank Soal, TryOut, Video, dan Catatan Belajar sudah terbuka.' : 'Buka Bank Soal, TryOut, Video Belajar, dan Catatan Belajar dengan Premium.') + '</span><button onclick="navigateToPage(\'premium\')">' + (p ? 'Buka Premium Hub' : 'Lihat paket') + '</button></div>';
+    const key = p + '|' + (u && u.email) + '|' + (u && u.premiumUntil);
+    if (key !== lastKey) {
+      lastKey = key;
+      if (window.lucide) lucide.createIcons();
+      if (!host.classList.contains('hidden')) renderPage();
+      if (p && !wasPrem) {
+        if (typeof window.__SN_rebindCloud === 'function') window.__SN_rebindCloud();
+        if (S.buying) { S.buying = false; showToast('Selamat! Akunmu sekarang Premium.'); navigateToPage('premium'); }
+      }
+    }
+    wasPrem = p;
+  }
+  setInterval(tick, 1500); tick();
+
+  /* ---------- Tab Profil ---------- */
+  const _rp = window.renderProfilePage;
+  window.renderProfilePage = function () {
+    if (_rp) _rp.apply(this, arguments);
+    const h = $('profilePageSection'), u = me(); if (!h || !u) return;
+    const p = isPrem(u), until = Number(u.premiumUntil || 0);
+    h.insertAdjacentHTML('afterbegin', '<div class="sn-pf-card" style="background:linear-gradient(120deg,#07140f,#12301f);border-color:rgba(201,162,75,.45);color:#f1ead6">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px"><div><div style="font:800 15px \'Plus Jakarta Sans\',Inter,sans-serif">' + (p ? 'Akun Premium' : 'Upgrade ke Premium') + '</div>' +
+      '<div style="font-size:12px;color:#b9c4b4;margin-top:2px">' + (p ? (until > Date.now() ? 'Aktif sampai ' + fmtDate(until) : 'Akses penuh admin') : 'Bank Soal, TryOut, Video, dan Catatan Belajar.') + '</div></div>' +
+      '<button type="button" onclick="navigateToPage(\'premium\')" class="snp-btn" style="padding:9px 14px;font-size:12px">' + (p ? 'Buka Hub' : 'Lihat paket') + '</button></div></div>');
+  };
+
+  /* ---------- Admin ---------- */
+  function form(title, fields, onSave, onDelete) {
+    const el = overlay('', 'light'); el.lock = true;
+    el.firstChild.innerHTML = '<form><h3 style="font-weight:800;font-size:16px">' + esc(title) + '</h3>' + fields.map((f) => {
+      const v = f.value == null ? '' : f.value; let c;
+      if (f.type === 'select') c = '<select name="' + f.name + '">' + f.options.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(v) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>';
+      else if (f.type === 'textarea') c = '<textarea name="' + f.name + '" rows="' + (f.rows || 3) + '" placeholder="' + esc(f.ph || '') + '">' + esc(v) + '</textarea>';
+      else c = '<input name="' + f.name + '" type="' + (f.type || 'text') + '" value="' + esc(v) + '" ' + (f.req ? 'required' : '') + ' placeholder="' + esc(f.ph || '') + '">';
+      return '<label class="snp-f">' + esc(f.label) + c + (f.hint ? '<span style="font-weight:400;color:#64748b">' + f.hint + '</span>' : '') + '</label>';
+    }).join('') + '<div style="display:flex;gap:8px;justify-content:space-between;margin-top:16px"><div>' + (onDelete ? '<button type="button" data-a="del" style="padding:10px 16px;border-radius:12px;background:#ffe4e6;color:#be123c;font-weight:700">Hapus</button>' : '') + '</div>' +
+      '<div style="display:flex;gap:8px"><button type="button" data-a="no" style="padding:10px 16px;border-radius:12px;background:#e2e8f0;font-weight:700">Batal</button><button type="submit" style="padding:10px 18px;border-radius:12px;background:#15803d;color:#fff;font-weight:700">Simpan</button></div></div></form>';
+    const f = el.querySelector('form');
+    el.querySelector('[data-a="no"]').onclick = () => el.close();
+    if (onDelete) el.querySelector('[data-a="del"]').onclick = () => { if (confirm('Hapus data ini?')) { onDelete(); el.close(); } };
+    f.onsubmit = (e) => { e.preventDefault(); const v = {}; fields.forEach((x) => { v[x.name] = f.elements[x.name].value; }); if (onSave(v) !== false) el.close(); };
+  }
+
+  function ensureSeeded() {
+    if (realPlans().length) return;
+    DEFAULT_PLANS.forEach((p) => { const c = Object.assign({}, p); upsert(window.PREMIUM_PLANS, c); push('sn_premium_plans', c.id, c); });
+  }
+  function planForm(old) {
+    form(old ? 'Edit paket' : 'Paket baru', [
+      { name: 'name', label: 'Nama paket', value: old && old.name, req: true },
+      { name: 'price', label: 'Harga (Rp)', type: 'number', value: old ? old.price : 49000, req: true },
+      { name: 'days', label: 'Durasi (hari)', type: 'number', value: old ? old.days : 30, req: true },
+      { name: 'tag', label: 'Label (opsional, misal Terlaris)', value: old && old.tag },
+      { name: 'desc', label: 'Deskripsi singkat', type: 'textarea', value: old && old.desc },
+      { name: 'active', label: 'Status', type: 'select', value: old && old.active === false ? '0' : '1', options: [['1', 'Dijual'], ['0', 'Disembunyikan']] }
+    ], (v) => {
+      const price = Math.round(Number(v.price)), days = Math.round(Number(v.days));
+      if (!(price >= 1000) || !(days >= 1)) { showToast('Harga minimal Rp 1.000 dan durasi minimal 1 hari.'); return false; }
+      ensureSeeded();
+      const p = Object.assign({}, old || {}, { id: old ? old.id : 'PLAN-' + Date.now().toString(36), name: v.name.trim(), price, days, tag: v.tag.trim(), desc: v.desc.trim(), active: v.active !== '0', updatedAtMs: Date.now() });
+      upsert(window.PREMIUM_PLANS, p); push('sn_premium_plans', p.id, p); refresh(); showToast('Paket disimpan.');
+    }, old ? () => { ensureSeeded(); const p = Object.assign({}, old, { deleted: true }); upsert(window.PREMIUM_PLANS, p); push('sn_premium_plans', p.id, p); refresh(); } : null);
+  }
+
+  // Format soal: soal | opsi A | opsi B | ... | kunci (A-E) | pembahasan
+  function parseQs(txt) {
+    const out = [];
+    String(txt || '').split('\n').forEach((line) => {
+      const parts = line.split('|').map((s) => s.trim()); if (parts.length < 4) return;
+      let ki = -1; for (let i = 3; i < parts.length; i++) if (/^[A-Ea-e]$/.test(parts[i])) { ki = i; break; }
+      if (ki < 0) return;
+      const key = parts[ki].toUpperCase().charCodeAt(0) - 65, opts = parts.slice(1, ki);
+      if (key >= opts.length) return;
+      out.push({ q: parts[0], opts, key, exp: parts.slice(ki + 1).join(' | ') });
+    });
+    return out;
+  }
+  const qsToText = (qs) => (qs || []).map((q) => [q.q].concat(q.opts, [String.fromCharCode(65 + q.key)], q.exp ? [q.exp] : []).join(' | ')).join('\n');
+
+  function itemForm(old) {
+    form(old ? 'Edit konten' : 'Konten baru', [
+      { name: 'type', label: 'Jenis', type: 'select', value: old ? old.type : S.tab, options: Object.keys(TYPES).map((t) => [t, TYPES[t].label]) },
+      { name: 'title', label: 'Judul', value: old && old.title, req: true },
+      { name: 'level', label: 'Jenjang', type: 'select', value: old ? old.level : 'SMA', options: [['SMP', 'SMP'], ['SMA', 'SMA'], ['UTBK', 'UTBK'], ['Umum', 'Umum']] },
+      { name: 'subject', label: 'Mata pelajaran', value: old && old.subject, req: true },
+      { name: 'desc', label: 'Deskripsi', type: 'textarea', value: old && old.desc },
+      { name: 'minutes', label: 'Durasi (menit): batas waktu TryOut atau lama video', type: 'number', value: old && old.minutes },
+      { name: 'url', label: 'Link (video YouTube/mp4 atau berkas catatan)', value: old && old.url, ph: 'https://' },
+      { name: 'body', label: 'Isi catatan (teks, khusus Catatan Belajar)', type: 'textarea', rows: 5, value: old && old.body },
+      { name: 'qs', label: 'Daftar soal (khusus Bank Soal dan TryOut)', type: 'textarea', rows: 7, value: qsToText(old && old.questions), hint: 'Satu soal per baris: soal | opsi A | opsi B | opsi C | opsi D | kunci (A-E) | pembahasan. Contoh: 2+3 berapa? | 4 | 5 | 6 | 7 | B | Hasil penjumlahan 5.' }
+    ], (v) => {
+      const questions = parseQs(v.qs);
+      if ((v.type === 'soal' || v.type === 'tryout') && !questions.length) { showToast('Isi minimal satu soal dengan format yang benar.'); return false; }
+      if (v.url && !safeUrl(v.url)) { showToast('Link harus diawali http:// atau https://'); return false; }
+      const it = Object.assign({}, old || {}, { id: old ? old.id : 'PI-' + Date.now().toString(36), type: v.type, title: v.title.trim(), level: v.level, subject: v.subject.trim(), desc: v.desc.trim(), minutes: Number(v.minutes) || 0, url: v.url.trim(), body: v.body, questions: v.type === 'soal' || v.type === 'tryout' ? questions : [], updatedAtMs: Date.now() });
+      upsert(window.PREMIUM_ITEMS, it); push('sn_premium_items', it.id, it); refresh(); showToast('Konten disimpan.');
+    }, old ? () => { const it = Object.assign({}, old, { deleted: true }); upsert(window.PREMIUM_ITEMS, it); push('sn_premium_items', it.id, it); refresh(); } : null);
+  }
+
+  function grantForm() {
+    const us = (window.USERS || []).filter((u) => u.email);
+    form('Beri atau perpanjang Premium', [
+      { name: 'email', label: 'Akun', type: 'select', options: us.map((u) => [String(u.email).toLowerCase(), (u.name || '') + ' (' + u.email + ')']) },
+      { name: 'days', label: 'Tambah durasi (hari)', type: 'number', value: 30, req: true }
+    ], (v) => {
+      const days = Math.round(Number(v.days)); if (!(days >= 1)) { showToast('Durasi minimal 1 hari.'); return false; }
+      const u = us.find((x) => String(x.email).toLowerCase() === v.email); if (!u) return false;
+      u.premiumUntil = Math.max(Date.now(), Number(u.premiumUntil || 0)) + days * 864e5; u.premiumPlan = 'Manual (admin)';
+      persistStore(true); const c = window.__SN_CLOUD__; if (c && c.ready) c.pushDoc('sn_users', v.email, u);
+      refresh(); showToast('Premium diberikan sampai ' + fmtDate(u.premiumUntil) + '.');
+    });
+  }
+  function revoke(email) {
+    if (!confirm('Cabut akses Premium akun ini?')) return;
+    const u = (window.USERS || []).find((x) => String(x.email).toLowerCase() === email); if (!u) return;
+    u.premiumUntil = 0; persistStore(true); const c = window.__SN_CLOUD__; if (c && c.ready) c.pushDoc('sn_users', email, u);
+    refresh(); showToast('Akses Premium dicabut.');
+  }
+
+  function adminHtml() {
+    const sec = 'bg-white border border-brand-border rounded-2xl p-4 space-y-3';
+    const row = 'p-3 rounded-xl bg-brand-bg border border-brand-border flex items-center justify-between gap-3 text-xs';
+    const eb = 'px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-display font-bold text-[11px] cursor-pointer shrink-0';
+    const ms = (window.USERS || []).filter((u) => Number(u.premiumUntil || 0) > 0).sort((a, b) => b.premiumUntil - a.premiumUntil);
+    const usingDefault = !realPlans().length;
+    return '<div class="' + sec + '"><div class="flex items-center justify-between gap-2"><div><h3 class="font-display font-extrabold text-sm text-brand-ink">Paket Premium</h3><p class="text-[11px] text-slate-500">' + (usingDefault ? 'Memakai paket bawaan. Edit atau tambah paket untuk menggantinya.' : 'Harga dan durasi dipakai langsung di halaman Premium.') + '</p></div>' +
+      '<button type="button" onclick="SNPremium.planForm()" class="px-3 py-1.5 rounded-xl bg-brand-green text-white font-display font-bold text-[11px] cursor-pointer">Tambah paket</button></div>' +
+      plans().map((p) => '<div class="' + row + '"><div class="min-w-0"><p class="font-display font-bold text-brand-ink truncate">' + esc(p.name) + (p.tag ? ' <span class="text-brand-green">(' + esc(p.tag) + ')</span>' : '') + '</p><p class="text-[11px] text-slate-500">' + formatRupiah(p.price) + ', ' + p.days + ' hari, ' + (p.active === false ? 'disembunyikan' : 'dijual') + '</p></div><button type="button" class="' + eb + '" onclick="SNPremium.planForm(\'' + esc(p.id) + '\')">Edit</button></div>').join('') + '</div>' +
+      '<div class="' + sec + '"><div class="flex items-center justify-between gap-2"><h3 class="font-display font-extrabold text-sm text-brand-ink">Konten Premium (' + items().length + ')</h3><button type="button" onclick="SNPremium.itemForm()" class="px-3 py-1.5 rounded-xl bg-brand-green text-white font-display font-bold text-[11px] cursor-pointer">Tambah konten</button></div>' +
+      (items().length ? items().map((i) => '<div class="' + row + '"><div class="min-w-0"><p class="font-display font-bold text-brand-ink truncate">' + esc(i.title) + '</p><p class="text-[11px] text-slate-500">' + TYPES[i.type].label + ', ' + esc(i.level || '') + ', ' + esc(i.subject || '') + ((i.questions || []).length ? ', ' + i.questions.length + ' soal' : '') + '</p></div><button type="button" class="' + eb + '" onclick="SNPremium.itemForm(\'' + esc(i.id) + '\')">Edit</button></div>').join('') : '<p class="text-xs text-slate-400">Belum ada konten.</p>') + '</div>' +
+      '<div class="' + sec + '"><div class="flex items-center justify-between gap-2"><h3 class="font-display font-extrabold text-sm text-brand-ink">Member Premium (' + ms.length + ')</h3><button type="button" onclick="SNPremium.grantForm()" class="px-3 py-1.5 rounded-xl bg-brand-ink text-white font-display font-bold text-[11px] cursor-pointer">Beri Premium</button></div>' +
+      (ms.length ? ms.map((u) => { const act = u.premiumUntil > Date.now(); return '<div class="' + row + '"><div class="min-w-0"><p class="font-display font-bold text-brand-ink truncate">' + esc(u.name) + '</p><p class="text-[11px] text-slate-500 truncate">' + esc(u.email) + ', ' + (act ? 'aktif sampai ' + fmtDate(u.premiumUntil) : 'berakhir ' + fmtDate(u.premiumUntil)) + '</p></div>' + (act ? '<button type="button" class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 font-display font-bold text-[11px] cursor-pointer shrink-0" onclick="SNPremium.revoke(\'' + esc(String(u.email).toLowerCase()) + '\')">Cabut</button>' : '') + '</div>'; }).join('') : '<p class="text-xs text-slate-400">Belum ada member Premium.</p>') + '</div>';
+  }
+
+  const _rab = window.renderAdminDashboardBody;
+  window.renderAdminDashboardBody = function () {
+    if (state.adminTab === 'premium') { const b = $('adminDashboardBody'); if (b) b.innerHTML = adminHtml(); return; }
+    return _rab.apply(this, arguments);
+  };
+  const tabs = document.querySelector('#adminDashboardModal .no-scrollbar');
+  if (tabs) tabs.insertAdjacentHTML('beforeend', '<button type="button" data-admintab="premium" onclick="switchAdminTab(\'premium\')" class="admin-tab-btn px-3 py-1.5 rounded-xl text-xs font-display font-bold bg-white text-slate-600 border border-brand-border cursor-pointer inline-flex items-center gap-1.5"><span>Premium</span></button>');
+
+  function refresh() {
+    save();
+    if (!host.classList.contains('hidden')) renderPage();
+    const m = $('adminDashboardModal');
+    if (m && !m.classList.contains('hidden') && state.adminTab === 'premium') window.renderAdminDashboardBody();
+  }
+
+  window.SNPremium = {
+    refresh,
+    buy,
+    open: openItem,
+    scrollPlans() { const e = $('snpPlans'); if (e) e.scrollIntoView({ behavior: 'smooth' }); },
+    tab(t) { S.tab = t; S.subj = 'ALL'; renderPage(); },
+    setQ(v) { S.q = v; renderGrid(false); },
+    setSubj(v) { S.subj = v; renderGrid(false); },
+    planForm(id) { planFormOpen(id); },
+    itemForm(id) { itemForm(id ? (window.PREMIUM_ITEMS || []).find((x) => x.id === id) : null); },
+    grantForm, revoke
+  };
+  function planFormOpen(id) { planForm(id ? plans().find((x) => x.id === id) : null); }
+  if (window.lucide) lucide.createIcons();
+})();
+</script>
+
 </body>
 </html>
