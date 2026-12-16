@@ -8265,7 +8265,8 @@
       const me = SNChat.myEmail();
       const ctx = SNChat.roomCtx(room.id);
       const others = SNChat.roomParticipants(room).filter((e) => e !== me);
-      const msgs = room.messages || [];
+      const msgs = (room.messages || []).filter((m) => !(window.SNChatClean && SNChatClean.hidden(room.id, m)));
+      const canMod = canDeleteStudyRoom(room);
       let lastDay = '';
       let prevSender = '';
       const html = msgs.length === 0
@@ -8294,7 +8295,7 @@
                 ${mine || !first ? '' : `<p class="font-display font-extrabold text-[11px] mb-0.5" style="color:${senderColor(email)}">${escapeHtml(m.senderName)}</p>`}
                 ${m.photoId ? SNPhoto.html(m) : ''}${m.photoId && m.text === SNPhoto.LABEL ? '' : `<p class="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">${escapeHtml(m.text)}</p>`}
                 <span class="flex items-center justify-end gap-0.5 text-[10px] text-[#667781] -mt-0.5">
-                  ${escapeHtml(m.time || '')}${mine ? SNChat.ticksHtml(SNChat.statusOf(ctx, m, others)) : ''}
+                  ${(mine || canMod) && m.id ? `<button type="button" onclick="SNChatClean.delMsg('${escapeHtml(room.id)}','${escapeHtml(m.id)}')" title="Hapus pesan" aria-label="Hapus pesan" class="mr-1 opacity-40 hover:opacity-100 cursor-pointer"><svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button>` : ''}${escapeHtml(m.time || '')}${mine ? SNChat.ticksHtml(SNChat.statusOf(ctx, m, others)) : ''}
                 </span>
               </div>
             </div>`;
@@ -11541,6 +11542,7 @@
     headerButtons(room) {
       const rid = escapeHtml(room.id); let h = '';
       if (isRoomMember(room, meEmail())) h += `<button type="button" onclick="SNCall.start('${rid}')" title="Telepon grup" aria-label="Telepon grup" class="p-2 rounded-full hover:bg-white/15 active:bg-white/20 cursor-pointer shrink-0"><i data-lucide="phone" class="w-5 h-5"></i></button>`;
+      if (isRoomMember(room, meEmail())) h += `<button type="button" onclick="SNChatClean.clearRoom('${rid}')" title="Bersihkan chat" aria-label="Bersihkan chat" class="p-2 rounded-full hover:bg-white/15 active:bg-white/20 cursor-pointer shrink-0"><i data-lucide="eraser" class="w-5 h-5"></i></button>`;
       if (room.private && isAdm()) h += `<button type="button" onclick="SNGroup.openManage('${rid}')" title="Kelola anggota" aria-label="Kelola anggota" class="p-2 rounded-full hover:bg-white/15 active:bg-white/20 cursor-pointer shrink-0"><i data-lucide="user-plus" class="w-5 h-5"></i></button>`;
       return h;
     },
@@ -11593,6 +11595,51 @@
     }
   };
   window.addEventListener('pagehide', () => { if (cur) window.SNCall.leave(); });
+})();
+</script>
+
+<script>
+/* ===== Hapus chat grup ===== */
+(function () {
+  const me = () => String((getActiveUserRecord() || {}).email || '').toLowerCase();
+  const find = (id) => (window.STUDY_ROOMS || []).find((r) => String(r.id) === String(id));
+  const key = (rid) => 'sn_chat_cleared_' + rid + '_' + me();
+  const sync = (room) => {
+    persistStore(true);
+    const c = window.__SN_CLOUD__;
+    if (c && c.ready) c.pushDoc('sn_study_rooms', room.id, room);
+    if (window.renderGroupChatFeed) window.renderGroupChatFeed();
+  };
+  window.SNChatClean = {
+    // pesan sebelum waktu "kosongkan untuk saya" disembunyikan
+    hidden(rid, m) {
+      try { const t = Number(localStorage.getItem(key(rid)) || 0); return t > 0 && Number((m && m.createdAtMs) || 0) <= t; } catch (e) { return false; }
+    },
+    delMsg(rid, mid) {
+      const room = find(rid); if (!room) return;
+      const m = (room.messages || []).find((x) => x.id === mid); if (!m) return;
+      if (String(m.senderEmail || '').toLowerCase() !== me() && !canDeleteStudyRoom(room)) { showToast('Kamu hanya bisa menghapus pesanmu sendiri.'); return; }
+      if (!confirm('Hapus pesan ini untuk semua anggota?')) return;
+      room.messages = room.messages.filter((x) => x.id !== mid);
+      sync(room);
+      showToast('Pesan dihapus.');
+    },
+    clearRoom(rid) {
+      const room = find(rid); if (!room) return;
+      if (canDeleteStudyRoom(room)) {
+        if (!confirm('Hapus SEMUA pesan di grup ini untuk semua anggota? Tindakan ini tidak bisa dibatalkan.')) return;
+        const now = Date.now();
+        room.messages = [{ id: SNChat.newId('GMSG'), system: true, senderName: getCurrentActorInfo().name, senderEmail: me(), text: 'Chat grup dibersihkan oleh ' + getCurrentActorInfo().name, time: formatShortClock(now), createdAtMs: now }];
+        sync(room);
+        showToast('Chat grup dibersihkan.');
+      } else {
+        if (!confirm('Kosongkan chat ini hanya untuk kamu? Anggota lain tetap melihat pesannya.')) return;
+        try { localStorage.setItem(key(rid), String(Date.now())); } catch (e) {}
+        if (window.renderGroupChatFeed) window.renderGroupChatFeed();
+        showToast('Chat dikosongkan untuk kamu.');
+      }
+    }
+  };
 })();
 </script>
 </body>
