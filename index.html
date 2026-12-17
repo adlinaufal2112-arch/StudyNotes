@@ -3044,6 +3044,8 @@
       doc,
       setDoc,
       getDoc,
+      getDocs,
+      writeBatch,
       deleteDoc,
       onSnapshot,
       arrayUnion,
@@ -3177,6 +3179,24 @@
         window.__SN_CLOUD__ = {
           ready: true,
           config: configObj,
+          // Bank Soal web: kumpulkan jawaban (sekali per akun per paket) dan peringkat.
+          bankSubmit: async (itemId, info, answers) => {
+            const u = auth.currentUser; if (!u || u.isAnonymous) throw new Error('Masuk dulu untuk mengumpulkan.');
+            const id = u.uid + '_' + itemId;
+            const ref = (c) => doc(db, 'artifacts', appId, 'public', 'data', c, id);
+            if ((await getDoc(ref('sn_bank_board'))).exists()) return 'sudah';
+            const base = { uid: u.uid, itemId, name: info.name, jenjang: info.jenjang, title: info.title, correct: info.correct, total: info.total, at: Date.now() };
+            const batch = writeBatch(db);
+            batch.set(ref('sn_bank_board'), base);
+            batch.set(ref('sn_bank_answers'), { ...base, email: u.email || '', answers: JSON.stringify(answers) });
+            await batch.commit();
+            return 'baru';
+          },
+          bankList: async (colName, itemId) => {
+            const col = collection(db, 'artifacts', appId, 'public', 'data', colName);
+            const snap = await getDocs(itemId ? query(col, where('itemId', '==', itemId)) : col);
+            return snap.docs.map((d) => d.data());
+          },
           pushDoc: async (colName, docId, payload, opts) => {
             // Field sesi hanya ditulis saat login. Push biasa (mis. persistStore dari perangkat
             // yang sudah ditendang) tidak boleh menimpa sesi perangkat yang baru.
@@ -12010,7 +12030,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       '<div class="snp-tabs" role="tablist" aria-label="Konten premium">' + tabsFor().map((t) =>
         '<button class="snp-tab" role="tab" aria-selected="' + (S.tab === t[0]) + '" onclick="SNPremium.tab(\'' + t[0] + '\')"><i data-lucide="' + t[2] + '"></i>' + t[1] + '</button>').join('') + '</div>' +
       (S.tab === 'soal'
-        ? '<div class="snp-tools"><input class="snp-in" type="search" id="snpQ" placeholder="Masukkan kode Bank Soal, contoh: BS-MTK-01" value="' + esc(S.code) + '" oninput="SNPremium.setCode(this.value)" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Kode Bank Soal"></div>'
+        ? '<div class="snp-tools"><input class="snp-in" type="search" id="snpQ" placeholder="Cari materi, judul, atau kode (contoh: BS-MTK-01)" value="' + esc(S.code) + '" oninput="SNPremium.setCode(this.value)" autocomplete="off" spellcheck="false" aria-label="Cari Bank Soal"><button type="button" class="snp-btn" style="flex:0 0 auto" onclick="SNPremium.bankRank()">Peringkat</button></div>'
         : '<div class="snp-tools"><input class="snp-in" type="search" id="snpQ" placeholder="Cari judul atau mata pelajaran" value="' + esc(S.q) + '" oninput="SNPremium.setQ(this.value)">' +
           '<select class="snp-in" style="flex:0 0 auto" id="snpSubj" onchange="SNPremium.setSubj(this.value)"></select></div>') +
       '<div class="snp-grid" id="snpGrid"></div>';
@@ -12027,14 +12047,12 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const grid = $('snpGrid'); if (!grid) return;
     const isTry = S.tab === 'tka' || S.tab === 'utbk';
     if (S.tab === 'soal') {
-      // Bank Soal dicari lewat kode; hasil menampilkan mapel dan kategorinya.
-      const c = normCode(S.code);
-      if (!c) { grid.innerHTML = '<div class="snp-empty">Masukkan kode Bank Soal di atas untuk melihat mapel dan kategorinya, lalu kerjakan. Kode diberikan oleh admin.</div>'; return; }
-      const hit = items().filter((i) => i.type === 'soal' && normCode(codeOf(i)) === c);
-      const mine = hit.filter((i) => jn(i) === S.jn);
-      grid.innerHTML = mine.length ? mine.map(card).join('') : (hit.length
-        ? '<div class="snp-empty">Kode ini milik Bank Soal ' + jn(hit[0]) + '. Ganti jenjang ke ' + jn(hit[0]) + ' di atas.</div>'
-        : '<div class="snp-empty">Kode "' + esc(S.code.trim()) + '" tidak ditemukan. Cek lagi huruf dan angkanya.</div>');
+      // Semua Bank Soal langsung tampil. Kolom cari bersifat opsional: kode, judul, mapel, atau materi.
+      const q = S.code.trim().toLowerCase(), c = normCode(S.code);
+      const match = (i) => !q || (!!c && normCode(codeOf(i)).includes(c)) || [i.title, i.subject, i.category, i.desc].join(' ').toLowerCase().includes(q);
+      const all = items().filter((i) => i.type === 'soal'), list = all.filter((i) => jn(i) === S.jn), shown = list.filter(match);
+      const other = all.filter((i) => jn(i) !== S.jn && match(i));
+      grid.innerHTML = shown.length ? shown.map(card).join('') : '<div class="snp-empty">' + (!q ? 'Belum ada Bank Soal untuk ' + S.jn + '.' : (other.length ? 'Tidak ada di ' + S.jn + '. Coba ganti jenjang ke ' + jn(other[0]) + ' di atas.' : 'Tidak ada yang cocok dengan "' + esc(S.code.trim()) + '".')) + '</div>';
       if (window.lucide) lucide.createIcons();
       return;
     }
@@ -12053,7 +12071,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   }
 
   function card(i) {
-    const legacyQ = i.type === 'soal' && !i.file && (i.questions || []).length;
+    const legacyQ = i.type === 'soal' && (i.questions || []).length > 0;
     let meta = '';
     if (i.type === 'tryout') { const f = (i.subtests || []).filter((x) => (x.questions || []).length); meta = f.length + ' subtes, ' + f.reduce((n, x) => n + x.questions.length, 0) + ' soal'; }
     else if (legacyQ) meta = i.questions.length + ' soal';
@@ -12065,7 +12083,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     return '<article class="snp-card"><div><span class="snp-chip">' + esc(jn(i)) + '</span><span class="snp-chip">' + esc(i.subject || '-') + '</span>' + (i.type === 'soal' && i.category ? '<span class="snp-chip">' + esc(i.category) + '</span>' : '') + (i.type === 'soal' ? '<span class="snp-chip">Kode ' + esc(codeOf(i)) + '</span>' : '') + (lock ? '<span class="snp-chip">Terkunci, dibuka dalam ' + leftTxt(tryOpen(i) - nowMs()) + '</span>' : (dl ? '<span class="snp-chip">' + (shut ? 'Ditutup' : 'Sisa ' + leftTxt(dl - nowMs())) + '</span>' : '')) + '</div>' +
       '<h3>' + esc(i.title) + '</h3><p>' + esc(i.desc || '') + '</p>' +
       '<div class="snp-meta"><span>' + esc(meta) + (best != null ? (meta ? ', ' : '') + 'skor terbaik ' + best : '') + '</span>' +
-      '<button class="snp-btn" style="padding:8px 14px;font-size:12px" onclick="SNPremium.open(\'' + esc(i.id) + '\')">' + (lock ? 'Terkunci' : (legacyQ ? 'Latihan' : (shut ? 'Lihat Hasil' : TYPES[i.type].cta))) + '</button></div></article>';
+      '<button class="snp-btn" style="padding:8px 14px;font-size:12px" onclick="SNPremium.open(\'' + esc(i.id) + '\')">' + (lock ? 'Terkunci' : (legacyQ ? 'Kerjakan' : (shut ? 'Lihat Hasil' : TYPES[i.type].cta))) + '</button>' + (legacyQ && i.file ? '<button class="snp-btn ghost" style="padding:8px 14px;font-size:12px" onclick="SNPremium.open(\'' + esc(i.id) + '\', true)">PDF</button>' : '') + '</div></article>';
   }
 
   /* ---------- Skor ---------- */
@@ -12252,7 +12270,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const ok = qs.reduce((n, q, k) => n + (isOk(q, st.a[k]) ? 1 : 0), 0);
       const sc = Math.round(ok / qs.length * 100);
       saveScore(cfg.key, sc);
-      box.innerHTML = '<h3 class="snp-serif" style="font-size:30px;color:#f6f0dc">Skor kamu ' + sc + '</h3><p class="snp-sub">' + esc(cfg.title) + ': ' + ok + ' benar dari ' + qs.length + ' soal.</p>' +
+      box.innerHTML = '<h3 class="snp-serif" style="font-size:30px;color:#f6f0dc">Skor kamu ' + sc + '</h3><p class="snp-sub">' + esc(cfg.title) + ': ' + ok + ' benar dari ' + qs.length + ' soal.</p>' + (cfg.bank ? '<p id="snpSent" class="snp-sub" role="status" style="margin-top:8px;font-weight:700">Mengirim ke admin...</p>' : '') +
         '<div style="margin-top:14px">' + qs.map((q, k) => { const good = isOk(q, st.a[k]);
           return '<div style="padding:12px 0;border-top:1px solid rgba(201,162,75,.18)"><p style="font-size:13.5px;color:#f6f0dc;white-space:pre-wrap"><b>' + (k + 1) + '.</b> ' + qBody(q) + '</p>' +
             '<p style="font-size:12.5px;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + fmtTxt(esc(ansTxt(q, st.a[k]))) + '</p>' + optPick(q, st.a[k]) +
@@ -12261,11 +12279,24 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="snp-btn" id="snpDone">Selesai</button></div>';
       hydrate(box);
       box.querySelector('#snpDone').onclick = () => el.close();
+      if (cfg.bank) sendBank(ok);
+    }
+    async function sendBank(ok) {
+      const out = box.querySelector('#snpSent'); if (!out) return;
+      out.textContent = 'Mengirim ke admin...';
+      try {
+        const c = window.__SN_CLOUD__; if (!c || !c.ready) throw new Error('Cloud belum tersambung.');
+        const r = await c.bankSubmit(cfg.bank.id, { name: String((me() || {}).name || 'Member'), jenjang: jn(cfg.bank), title: cfg.bank.title, correct: ok, total: qs.length }, st.a);
+        out.textContent = r === 'sudah' ? 'Paket ini sudah pernah kamu kumpulkan. Poin peringkat tetap dari pengumpulan pertama.' : 'Terkumpul ke admin. +' + ok + ' poin peringkat.';
+      } catch (e) {
+        out.innerHTML = esc('Belum terkumpul: ' + (e && e.message ? e.message : 'cek koneksi.')) + ' <button class="snp-btn" style="padding:6px 12px;font-size:12px">Kirim ulang</button>';
+        out.querySelector('button').onclick = () => sendBank(ok);
+      }
     }
     function draw() {
       const q = qs[st.i]; const picked = st.a[st.i]; const pgk = q.t === 'pgk'; const kat = q.t === 'kat';
       const note = tryout ? '<p style="margin-top:10px;font-size:12px;color:#e9cf86">Jangan keluar dari halaman atau membuka tab lain. Jawaban akan diulang dari awal, waktu tetap berjalan.</p>' + (st.resets ? '<p style="margin-top:6px;font-size:12.5px;color:#fb7185;font-weight:700">Kamu sudah meninggalkan halaman ' + st.resets + ' kali. Jawabanmu diulang dari awal, waktu tetap berjalan.</p>' : '') : '';
-      const reveal = !tryout && !pgk && !kat && picked >= 0;
+      const reveal = !tryout && !cfg.bank && !pgk && !kat && picked >= 0;
       box.innerHTML = '<div class="snp-hd" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b class="snp-ttl">' + esc(cfg.title) + '</b>' +
         (tryout ? '<span id="snpT" class="snp-timer' + (st.left < 300 ? ' warn' : '') + '">' + mmss(st.left) + '</span>' : '') +
         '<button id="snpX" aria-label="Tutup" style="background:none;border:0;color:#a7b3a3;font-size:22px;cursor:pointer">×</button></div>' +
@@ -12277,7 +12308,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         (reveal && q.exp ? '<p style="margin-top:12px;font-size:13px;color:#cdd6c9;line-height:1.6"><b>Pembahasan:</b> ' + '<span style="display:block;white-space:pre-wrap">' + fmtTxt(esc(q.exp)) + '</span></p>' : '') +
         (tryout ? '<div class="snp-nav">' + qs.map((qq, k) => '<button class="' + (answered(qq, st.a[k]) ? 'done ' : '') + (k === st.i ? 'cur' : '') + '" data-n="' + k + '">' + (k + 1) + '</button>').join('') + '</div>' : '') +
         '<div class="snp-ft" style="display:flex;justify-content:space-between;gap:8px;margin-top:16px"><button class="snp-btn ghost" id="snpP"' + (st.i === 0 ? ' disabled' : '') + '>Sebelumnya</button>' +
-        (st.i === qs.length - 1 ? '<button class="snp-btn" id="snpF">Selesai dan lihat skor</button>' : '<button class="snp-btn" id="snpN">Berikutnya</button>') + '</div>';
+        (st.i === qs.length - 1 ? '<button class="snp-btn" id="snpF">' + (cfg.bank ? 'Kumpulkan' : 'Selesai dan lihat skor') + '</button>' : '<button class="snp-btn" id="snpN">Berikutnya</button>') + '</div>';
       hydrate(box);
       box.querySelectorAll('.snp-opt[data-kk]').forEach((b) => b.onclick = () => { st.a[st.i][+b.dataset.kk] = +b.dataset.kv; draw(); });
       box.querySelectorAll('.snp-opt[data-k]').forEach((b) => b.onclick = () => {
@@ -12453,11 +12484,11 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     return '';
   }
 
-  function openItem(id) {
+  function openItem(id, fileOnly) {
     const it = items().find((x) => x.id === id); if (!it) return;
     if (!isPrem(me())) { showToast('Fitur ini khusus akun Premium.'); return; }
     if (it.type === 'tryout') return openTryout(it);
-    if (it.type === 'soal' && !it.file && (it.questions || []).length) return runQuiz({ key: it.id, title: it.title, qs: it.questions, tryout: false, onClose: () => renderGrid() });
+    if (it.type === 'soal' && (it.questions || []).length && !fileOnly) return runQuiz({ key: it.id, title: it.title, qs: it.questions, tryout: false, bank: it, onClose: () => renderGrid() });
     const el = overlay('', 'wide'); const box = el.firstChild;
     box.innerHTML = '<div style="display:flex;justify-content:space-between;gap:10px"><div><span class="snp-chip">' + esc(jn(it)) + '</span><span class="snp-chip">' + esc(it.subject || '') + '</span>' + (it.category ? '<span class="snp-chip">' + esc(it.category) + '</span>' : '') +
       '<h3 style="font:800 17px/1.35 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc;margin-top:8px">' + esc(it.title) + '</h3></div>' +
@@ -12601,10 +12632,10 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       fld('Jenjang', '<select name="jenjang">' + ['SMP', 'SMA'].map((x) => '<option' + ((old ? jn(old) : (S.admJn !== 'ALL' ? S.admJn : 'SMA')) === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>') +
       fld('Mata pelajaran', '<input name="subject" required value="' + esc(old ? old.subject : '') + '">') +
       (isV ? '' : fld('Kategori Bank Soal (opsional)', '<input name="category" value="' + esc(old && old.category ? old.category : '') + '" placeholder="Contoh: Latihan Bab, UTS, UAS, Ujian Sekolah">') +
-        fld('Kode Bank Soal', '<input name="code" value="' + esc(old ? (old.code || '') : '') + '" placeholder="Contoh: BS-MTK-01 (kosong = dibuat otomatis)" style="text-transform:uppercase">', 'Member mencari Bank Soal dengan kode ini.' + (old ? ' Kode saat ini: ' + esc(codeOf(old)) + '.' : ''))) +
+        fld('Kode Bank Soal', '<input name="code" value="' + esc(old ? (old.code || '') : '') + '" placeholder="Contoh: BS-MTK-01 (kosong = dibuat otomatis)" style="text-transform:uppercase">', 'Member bisa mencari Bank Soal dengan kode ini.' + (old ? ' Kode saat ini: ' + esc(codeOf(old)) + '.' : ''))) +
       fld('Deskripsi', '<textarea name="desc" rows="3">' + esc(old ? old.desc : '') + '</textarea>') +
       (isV ? fld('Lama video (menit, opsional)', '<input name="minutes" type="number" min="0" value="' + esc(old && old.minutes ? old.minutes : '') + '">') : '') +
-      fld(isV ? 'File video (mp4, webm, mov)' : 'File PDF bank soal', '<input name="file" type="file" accept="' + (isV ? 'video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov' : 'application/pdf,.pdf') + '">',
+      fld(isV ? 'File video (mp4, webm, mov)' : 'File PDF bank soal (opsional)', '<input name="file" type="file" accept="' + (isV ? 'video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov' : 'application/pdf,.pdf') + '">',
         old && old.file ? 'Berkas saat ini: ' + esc(old.file.name || '') + ' (' + fmtSize(old.file.size) + '). Kosongkan jika tidak ingin menggantinya.' : (isV ? 'Video besar butuh Firebase Storage aktif.' : 'Maksimal 100 MB.')) +
       '<div id="snxProg" style="display:none;margin-top:12px"><div class="snp-bar" style="background:#e2e8f0"><i style="width:0%"></i></div><p id="snxProgT" style="font-size:11px;color:#64748b;margin-top:4px">Mengunggah...</p></div>' +
       '<div style="display:flex;gap:8px;justify-content:space-between;margin-top:16px"><div>' + (old ? '<button type="button" data-a="del" style="' + BTN + 'background:#ffe4e6;color:#be123c">Hapus</button>' : '') + '</div>' +
@@ -12616,7 +12647,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       e.preventDefault(); if (busy) return;
       const file = f.elements.file.files[0];
       const hasOld = old && (old.file || old.url || (old.questions || []).length);
-      if (!file && !hasOld) { showToast('Pilih file ' + (isV ? 'video' : 'PDF') + ' terlebih dahulu.'); return; }
+      if (!file && !hasOld && isV) { showToast('Pilih file ' + (isV ? 'video' : 'PDF') + ' terlebih dahulu.'); return; }
       if (file) {
         const okType = isV ? (/^video\/(mp4|webm|quicktime)$/.test(file.type) || /\.(mp4|webm|mov)$/i.test(file.name)) : (file.type === 'application/pdf' || /\.pdf$/i.test(file.name));
         if (!okType) { showToast(isV ? 'File harus berformat mp4, webm, atau mov.' : 'File harus berformat PDF.'); return; }
@@ -12635,7 +12666,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         }
         const v = {}; ['title', 'jenjang', 'subject', 'desc'].forEach((k) => { v[k] = f.elements[k].value; });
         const it = Object.assign({}, old || {}, { id: old ? old.id : 'PI-' + Date.now().toString(36), type, title: v.title.trim(), level: v.jenjang, jenjang: v.jenjang, category: isV ? '' : f.elements.category.value.trim(), code: codeIn, subject: v.subject.trim(), desc: v.desc.trim(), minutes: isV ? Number(f.elements.minutes.value) || 0 : 0, file: meta, updatedAtMs: Date.now() });
-        if (file) { it.url = ''; it.body = ''; it.questions = []; }
+        if (file) { it.url = ''; it.body = ''; if (isV) it.questions = []; }
         upsert(window.PREMIUM_ITEMS, it);
         const saved = await push('sn_premium_items', it.id, it);
         if (saved === false) throw new Error('Berkas terunggah, tetapi data gagal disimpan ke cloud (cek koneksi atau Firestore Rules).');
@@ -12663,7 +12694,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   const blankQ = () => ({ t: 'pg', q: '', img: null, imgs: [], oimgs: [null, null, null, null, null], opts: ['', '', '', '', ''], key: -1, keys: [], vals: [], exp: '' });
   const mkey = (m) => (m && (m.path || m.fileId)) || '';
 
-  function tryoutEditor(old, cat0, jn0) {
+  function tryoutEditor(old, cat0, jn0, bank) {
     const J0 = jn0 === 'SMP' ? 'SMP' : 'SMA'; if (J0 === 'SMP') cat0 = 'TKA';
     const D = old ? JSON.parse(JSON.stringify(old)) : { id: 'PI-' + Date.now().toString(36), type: 'tryout', title: '', category: cat0 || 'UTBK', jenjang: J0, desc: '', subtests: template(cat0 || 'UTBK', J0), deadline: 0, openAt: 0 };
     D.jenjang = jn(D);
@@ -12761,7 +12792,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const pgk = q.t === 'pgk', kat = q.t === 'kat';
       const chips = (q.imgs || []).map((e, k) => '<span class="snx-chip">[[gambar:' + (k + 1) + ']] <button type="button" class="snx-btn del" data-act="rmimg" data-i="' + i + '" data-k="' + k + '">Hapus</button></span>').join('');
       return '<div class="snx-q"><div class="snx-top"><b style="font-size:13px">Soal ' + (i + 1) + '</b><div style="display:flex;gap:8px;align-items:center">' +
-        (D.category === 'TKA' ? '<select data-f="qt" data-i="' + i + '" style="border:1px solid #cbd5e1;border-radius:10px;padding:6px 8px;font-size:13px"><option value="pg"' + (pgk ? '' : ' selected') + '>Pilihan Ganda</option><option value="pgk"' + (pgk ? ' selected' : '') + '>Pilihan Ganda Kompleks</option><option value="kat"' + (kat ? ' selected' : '') + '>Pilihan Ganda Kategori (Benar/Salah)</option></select>' : '') +
+        (D.category === 'TKA' || bank ? '<select data-f="qt" data-i="' + i + '" style="border:1px solid #cbd5e1;border-radius:10px;padding:6px 8px;font-size:13px"><option value="pg"' + (pgk ? '' : ' selected') + '>Pilihan Ganda</option><option value="pgk"' + (pgk ? ' selected' : '') + '>Pilihan Ganda Kompleks</option><option value="kat"' + (kat ? ' selected' : '') + '>Pilihan Ganda Kategori (Benar/Salah)</option></select>' : '') +
         '<button type="button" class="snx-btn del" data-act="delq" data-i="' + i + '">Hapus</button></div></div>' +
         tbHtml(i) + '<textarea data-f="q" data-i="' + i + '" rows="4" placeholder="Tulis soal di sini. Untuk gambar di tengah soal: klik di teks pada posisi yang diinginkan, lalu tekan Sisipkan gambar." style="' + inp + ';margin-top:10px">' + esc(q.q) + '</textarea>' +
         '<div style="margin-top:8px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="snx-btn" style="cursor:pointer">+ Sisipkan gambar di posisi kursor<input type="file" accept="image/jpeg,image/png,image/webp" data-f="img" data-i="' + i + '" style="display:none"></label>' + chips + '</div>' +
@@ -12781,6 +12812,12 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 
     function draw() {
       const keep = box.scrollTop; const s = S0();
+      if (bank) {
+        box.innerHTML = '<div class="snx-top"><h3 style="font-weight:800;font-size:16px">Soal web: ' + esc(bank.title) + '</h3><button type="button" class="snx-btn" data-act="cancel">Tutup</button></div>' + s.questions.map(qHtml).join('') +
+          '<button type="button" class="snx-btn" style="margin-top:14px" data-act="addq">+ Tambah soal</button>' +
+          '<div class="snx-foot"><span style="font-size:12px;color:#475569">Total ' + totalQ() + ' soal</span><div style="display:flex;gap:8px"><button type="button" class="snx-btn" data-act="cancel">Batal</button><button type="button" class="snx-btn pri" id="snxSave" data-act="save">Simpan Soal</button></div></div>';
+        hydrate(box); box.scrollTop = keep; return;
+      }
       const gs = []; D.subtests.forEach((x, idx) => { let g = gs.find((y) => y.n === x.group); if (!g) { g = { n: x.group, l: [] }; gs.push(g); } g.l.push([x, idx]); });
       box.innerHTML = '<div class="snx-top"><h3 style="font-weight:800;font-size:16px">' + (old ? 'Edit TryOut' : 'TryOut baru') + ' ' + esc(D.category) + ' ' + esc(D.jenjang) + '</h3><button type="button" class="snx-btn" data-act="cancel">Tutup</button></div>' +
         '<div class="snx-grid">' + fld('Judul TryOut', '<input data-f="title" value="' + esc(D.title) + '" placeholder="Contoh: TryOut UTBK 1">') +
@@ -12926,19 +12963,50 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         const subtests = clean();
         const it = Object.assign({}, old || {}, { id: D.id, type: 'tryout', title, category: D.category, jenjang: D.jenjang, level: D.jenjang, subject: D.category, desc: (D.desc || '').trim(),
           minutes: subtests.filter((s) => s.questions.length).reduce((x, s) => x + s.minutes, 0), deadline: D.deadline || 0, openAt: D.openAt || 0, subtests, questions: [], url: '', body: '', file: null, updatedAtMs: Date.now() });
-        const doc = JSON.parse(JSON.stringify(it));
+        const doc = JSON.parse(JSON.stringify(bank ? Object.assign({}, bank, { questions: subtests[0].questions, updatedAtMs: Date.now() }) : it));
         upsert(window.PREMIUM_ITEMS, doc);
         const saved = await push('sn_premium_items', doc.id, doc);
         if (saved === false) throw new Error('Gagal menyimpan ke cloud (cek koneksi atau Firestore Rules).');
         const keep = new Set(); subtests.forEach((s) => s.questions.forEach((q) => { (q.imgs || []).concat((q.optImgs || []).filter(Boolean)).forEach((r) => keep.add(mkey(r))); }));
         if (old) (old.subtests || []).forEach((s) => (s.questions || []).forEach((q) => { [q.img].concat(q.imgs || [], q.optImgs || []).forEach((r) => { if (r && !keep.has(mkey(r))) dropFile(r); }); }));
-        refresh(); showToast('TryOut disimpan.'); el.close();
+        refresh(); showToast(bank ? 'Soal disimpan.' : 'TryOut disimpan.'); el.close();
       } catch (err) {
         busy = false; const b2 = box.querySelector('#snxSave'); if (b2) { b2.disabled = false; b2.style.opacity = '1'; }
         fail(err && err.message ? err.message : 'Gagal menyimpan TryOut.');
       }
     }
     draw();
+  }
+
+  function bankEditor(id) {
+    const it = items().find((x) => x.id === id); if (!it) return;
+    tryoutEditor({ id: it.id, type: 'tryout', title: it.title, category: it.category || '', jenjang: jn(it), desc: it.desc || '', deadline: 0, openAt: 0,
+      subtests: [{ id: 'BANK', name: it.subject || 'Bank Soal', group: 'Bank Soal', minutes: 0, questions: JSON.parse(JSON.stringify(it.questions || [])) }] }, null, jn(it), it);
+  }
+  const bankHead = (title) => '<div style="display:flex;justify-content:space-between;gap:10px"><h3 style="font:800 17px/1.35 Inter,sans-serif;color:#f6f0dc">' + esc(title) + '</h3><button id="snpX" aria-label="Tutup" style="background:none;border:0;color:#a7b3a3;font-size:24px;cursor:pointer">×</button></div>';
+  async function bankPanel(title, load, show) {
+    const el = overlay('', 'wide'), box = el.firstChild;
+    const paint = (html) => { box.innerHTML = bankHead(title) + html; box.querySelector('#snpX').onclick = () => el.close(); };
+    paint('<p class="snp-sub">Memuat...</p>');
+    try { const c = window.__SN_CLOUD__; if (!c || !c.ready) throw new Error('Cloud belum tersambung.'); const rows = await load(c); show(rows, paint, box); }
+    catch (e) { paint('<p class="snp-sub">Gagal memuat: ' + esc(e && e.message ? e.message : 'cek koneksi.') + '</p>'); }
+  }
+  const rowCss = 'display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid rgba(201,162,75,.18);font-size:13.5px;color:#f6f0dc';
+  function bankRank() {
+    bankPanel('Peringkat Bank Soal ' + S.jn, (c) => c.bankList('sn_bank_board'), (rows, paint) => {
+      const by = {};
+      rows.filter((r) => r.jenjang === S.jn).forEach((r) => { const u = by[r.uid] || (by[r.uid] = { uid: r.uid, name: r.name, pts: 0, n: 0 }); u.pts += Number(r.correct) || 0; u.n++; });
+      const list = Object.values(by).sort((a, b) => b.pts - a.pts || a.n - b.n);
+      paint('<p class="snp-sub">1 jawaban benar = 1 poin. Hanya pengumpulan pertama tiap paket yang dihitung.</p>' + (list.length ? list.slice(0, 50).map((u, k) => '<div style="' + rowCss + '"><span><b>' + (k + 1) + '.</b> ' + esc(u.name) + '</span><span>' + u.pts + ' poin, ' + u.n + ' paket</span></div>').join('') : '<p class="snp-sub" style="margin-top:10px">Belum ada yang mengumpulkan.</p>'));
+    });
+  }
+  function bankResults(id) {
+    const it = items().find((x) => x.id === id); if (!it) return;
+    bankPanel('Terkumpul: ' + it.title, (c) => c.bankList('sn_bank_answers', id), (rows, paint, box) => {
+      rows.sort((a, b) => b.correct - a.correct || a.at - b.at);
+      paint(rows.length ? rows.map((r, k) => '<div style="' + rowCss + '"><span>' + esc(r.name) + '<br><small>' + esc(r.email) + ', ' + esc(fmtDT(r.at)) + '</small></span><span>' + r.correct + '/' + r.total + ' <button class="snp-btn" style="padding:6px 12px;font-size:12px" data-r="' + k + '">Lihat</button></span></div><div data-d="' + k + '"></div>').join('') : '<p class="snp-sub">Belum ada yang mengumpulkan.</p>');
+      box.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => { const d = box.querySelector('[data-d="' + b.dataset.r + '"]'); if (d.innerHTML) { d.innerHTML = ''; return; } d.innerHTML = reviewList(it.questions || [], JSON.parse(rows[+b.dataset.r].answers || '[]')); hydrate(d); });
+    });
   }
 
   function delItem(id) {
@@ -12984,13 +13052,13 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const itemRow = (i) => {
       let sub;
       if (i.type === 'tryout') { const f = (i.subtests || []).filter((s) => (s.questions || []).length); sub = esc((i.category || '') + ' ' + jn(i)) + ', ' + f.length + ' subtes terisi, ' + f.reduce((n, s) => n + s.questions.length, 0) + ' soal, ' + (isLocked(i) ? 'terkunci sampai ' + esc(fmtDT(tryOpen(i))) + ', ' : '') + (tryDL(i) ? (nowMs() >= tryDL(i) ? 'ditutup ' : 'tenggat ') + esc(fmtDT(tryDL(i))) : 'tanpa tenggat'); }
-      else sub = esc(jn(i)) + ', ' + esc(i.subject || '') + (i.type === 'soal' ? ', kode ' + esc(codeOf(i)) + (i.category ? ', ' + esc(i.category) : '') : '') + ', ' + (i.file ? esc(i.file.name || 'berkas') + ' (' + fmtSize(i.file.size) + ')' : (i.url ? 'link lama' : ((i.questions || []).length ? i.questions.length + ' soal (format lama)' : 'belum ada berkas')));
-      return '<div class="' + row + '"><div class="min-w-0"><p class="font-display font-bold text-brand-ink truncate">' + esc(i.title) + '</p><p class="text-[11px] text-slate-500 truncate">' + sub + '</p></div><div class="flex gap-1.5">' + (tryDL(i) ? '<button type="button" class="' + eb + '" onclick="SNPremium.results(\'' + esc(i.id) + '\')">Hasil</button>' : '') + '<button type="button" class="' + eb + '" onclick="SNPremium.edit(\'' + esc(i.id) + '\')">Edit</button><button type="button" class="' + db + '" onclick="SNPremium.del(\'' + esc(i.id) + '\')">Hapus</button></div></div>';
+      else sub = esc(jn(i)) + ', ' + esc(i.subject || '') + (i.type === 'soal' ? ', kode ' + esc(codeOf(i)) + (i.category ? ', ' + esc(i.category) : '') : '') + ', ' + (i.file ? esc(i.file.name || 'berkas') + ' (' + fmtSize(i.file.size) + ')' : (i.url ? 'link lama' : ((i.questions || []).length ? i.questions.length + ' soal web' : 'belum ada berkas')));
+      return '<div class="' + row + '"><div class="min-w-0"><p class="font-display font-bold text-brand-ink truncate">' + esc(i.title) + '</p><p class="text-[11px] text-slate-500 truncate">' + sub + '</p></div><div class="flex gap-1.5">' + (tryDL(i) ? '<button type="button" class="' + eb + '" onclick="SNPremium.results(\'' + esc(i.id) + '\')">Hasil</button>' : '') + (i.type === 'soal' ? '<button type="button" class="' + eb + '" onclick="SNPremium.bankEditor(\'' + esc(i.id) + '\')">Soal Web</button><button type="button" class="' + eb + '" onclick="SNPremium.bankResults(\'' + esc(i.id) + '\')">Terkumpul</button>' : '') + '<button type="button" class="' + eb + '" onclick="SNPremium.edit(\'' + esc(i.id) + '\')">Edit</button><button type="button" class="' + db + '" onclick="SNPremium.del(\'' + esc(i.id) + '\')">Hapus</button></div></div>';
     };
     let body = '';
     if (S.adm === 'soal' || S.adm === 'video') {
       const t = S.adm, list = items().filter((i) => i.type === t && jOk(i));
-      body = '<div class="' + sec + '"><div class="flex items-center justify-between gap-2"><div><h3 class="font-display font-extrabold text-sm text-brand-ink">' + TYPES[t].label + '</h3><p class="text-[11px] text-slate-500">' + (t === 'soal' ? 'Unggah file PDF bank soal.' : 'Unggah file video (mp4, webm, mov).') + '</p></div>' +
+      body = '<div class="' + sec + '"><div class="flex items-center justify-between gap-2"><div><h3 class="font-display font-extrabold text-sm text-brand-ink">' + TYPES[t].label + '</h3><p class="text-[11px] text-slate-500">' + (t === 'soal' ? 'Tambah paket, lalu isi lewat Soal Web. File PDF opsional.' : 'Unggah file video (mp4, webm, mov).') + '</p></div>' +
         '<button type="button" onclick="SNPremium.add(\'' + t + '\')" class="' + ab + '">Tambah ' + TYPES[t].label + '</button></div>' +
         '<div class="flex gap-1.5 flex-wrap">' + ['ALL', 'SMP', 'SMA'].map(jchip).join('') + '</div>' +
         (list.length ? list.map(itemRow).join('') : '<p class="text-xs text-slate-400">Belum ada data.</p>') + '</div>';
@@ -13036,6 +13104,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     refresh,
     buy,
     open: openItem,
+    bankEditor, bankRank, bankResults,
     scrollPlans() { const e = $('snpPlans'); if (e) e.scrollIntoView({ behavior: 'smooth' }); },
     tab(t) { S.tab = t; S.subj = 'ALL'; renderPage(); },
     setQ(v) { S.q = v; renderGrid(false); },
