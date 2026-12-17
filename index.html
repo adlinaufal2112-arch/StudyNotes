@@ -11860,6 +11860,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 .snx-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#334155}
 .snx-prev{margin-top:8px;padding:10px 12px;border:1px dashed #cbd5e1;border-radius:10px;background:#fff;color:#0f172a;font-size:13.5px;line-height:1.6;white-space:pre-wrap}
 .snx-in{margin:8px 0}
+.snx-tb{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}
 .snx-img{display:block;max-width:100%;max-height:220px;border-radius:10px;border:1px solid #e2e8f0;background:#fff}
 .snx-foot{position:sticky;bottom:-20px;margin:18px -20px -20px;padding:12px 20px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;border-top:1px solid #e2e8f0;border-radius:0 0 24px 24px}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
@@ -12151,10 +12152,12 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   const imgTag = (q) => (q.img ? '<img class="snp-qimg" alt="Gambar soal" data-fm="' + fmRef(q.img) + '">' : '');
   // Teks soal dengan gambar di posisi penanda [[gambar:N]] (N = urutan gambar di q.imgs).
   // Soal lama (q.img tunggal) tetap tampil seperti dulu: gambar di bawah teks.
+  // Format teks soal: **tebal** dan __miring__ (setelah di-escape, jadi aman dari HTML).
+  const fmtTxt = (h) => h.replace(/\*\*(\S(?:[\s\S]*?\S)?)\*\*/g, '<b>$1</b>').replace(/__(\S(?:[\s\S]*?\S)?)__/g, '<i>$1</i>');
   function qBodyWith(text, list, mk) {
     const re = /\[\[gambar:(\d+)\]\]/g; text = text || '';
     let out = '', last = 0, prevImg = false, m;
-    const seg = (t, lead, trail) => { if (lead) t = t.replace(/^\r?\n/, ''); if (trail) t = t.replace(/\r?\n$/, ''); return esc(t); };
+    const seg = (t, lead, trail) => { if (lead) t = t.replace(/^\r?\n/, ''); if (trail) t = t.replace(/\r?\n$/, ''); return fmtTxt(esc(t)); };
     while ((m = re.exec(text))) {
       const html = list[+m[1] - 1] ? mk(list[+m[1] - 1]) : '';
       out += seg(text.slice(last, m.index), prevImg, !!html) + html; prevImg = !!html; last = m.index + m[0].length;
@@ -12633,7 +12636,36 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const el = overlay('', 'wide light'); el.lock = true; const box = el.firstChild;
     el.onclose = () => D.subtests.forEach((s) => s.questions.forEach((q) => (q.imgs || []).forEach((e) => { if (e._prev) URL.revokeObjectURL(e._prev); })));
     const edImg = (e) => (e._prev ? '<img class="snx-img snx-in" src="' + e._prev + '" alt="Gambar">' : '<img class="snx-img snx-in" alt="Gambar" data-fm="' + fmRef(e.ref) + '">');
-    const prevHtml = (q) => (q.imgs && q.imgs.length ? qBodyWith(q.q, q.imgs, edImg) : '');
+    const hasPrev = (q) => !!((q.imgs && q.imgs.length) || /\*\*\S|__\S/.test(q.q || ''));
+    const prevHtml = (q) => (hasPrev(q) ? qBodyWith(q.q, q.imgs || [], edImg) : '');
+    const tbHtml = (i) => '<div class="snx-tb"><button type="button" class="snx-btn" data-act="fmtb" data-i="' + i + '" title="Tebal (Ctrl+B)" aria-label="Tebal" onmousedown="event.preventDefault()"><b>B</b></button>' +
+      '<button type="button" class="snx-btn" data-act="fmti" data-i="' + i + '" title="Miring (Ctrl+I)" aria-label="Miring" onmousedown="event.preventDefault()"><i>I</i></button>' +
+      '<button type="button" class="snx-btn" data-act="merge" data-i="' + i + '" title="Gabungkan baris pada teks terpilih (atau seluruh teks bila tidak ada yang dipilih) menjadi satu paragraf" onmousedown="event.preventDefault()">Gabung teks</button>' +
+      '<span style="font-size:11px;color:#64748b">**tebal** dan __miring__</span></div>';
+    function mergeLines(t) {
+      const out = []; let buf = ''; const flush = () => { if (buf) { out.push(buf); buf = ''; } };
+      t.split(/\r?\n/).forEach((l) => { const x = l.trim(); if (!x) { flush(); out.push(''); } else if (/^\[\[gambar:\d+\]\]$/.test(x)) { flush(); out.push(x); } else buf = buf ? buf + ' ' + x : x; });
+      flush(); return out.join('\n');
+    }
+    function fmtApply(i, kind) {
+      const q = S0().questions[i]; const ta = box.querySelector('textarea[data-f="q"][data-i="' + i + '"]'); if (!q || !ta) return;
+      const v = q.q || ''; let a = ta.selectionStart, b = ta.selectionEnd;
+      if (a === 0 && b === 0 && typeof q._caret === 'number') a = b = Math.min(q._caret, v.length);
+      if (kind === 'merge') {
+        const all = a === b, s0 = all ? 0 : a, e0 = all ? v.length : b, mid = mergeLines(v.slice(s0, e0));
+        q.q = v.slice(0, s0) + mid + v.slice(e0); a = s0; b = s0 + mid.length;
+      } else {
+        const m = kind === 'b' ? '**' : '__';
+        if (a !== b && a >= 2 && v.slice(a - 2, a) === m && v.slice(b, b + 2) === m) { q.q = v.slice(0, a - 2) + v.slice(a, b) + v.slice(b + 2); a -= 2; b -= 2; }
+        else { const sel = v.slice(a, b) || 'teks'; q.q = v.slice(0, a) + m + sel + m + v.slice(b); a += 2; b = a + sel.length; }
+      }
+      q._caret = b; draw();
+      const t2 = box.querySelector('textarea[data-f="q"][data-i="' + i + '"]'); if (t2) { t2.focus(); t2.setSelectionRange(a, b); }
+    }
+    box.addEventListener('keydown', (e) => {
+      const t = e.target; if (!t || !t.dataset || t.dataset.f !== 'q' || !(e.ctrlKey || e.metaKey)) return;
+      const k = String(e.key).toLowerCase(); if (k === 'b' || k === 'i') { e.preventDefault(); fmtApply(+t.dataset.i, k); }
+    });
     const S0 = () => D.subtests[cur];
     const totalQ = () => D.subtests.reduce((n, s) => n + s.questions.length, 0);
     const inp = 'border:1px solid #cbd5e1;border-radius:12px;padding:9px 12px;font-size:16px;background:#fff;color:#0f172a;font-weight:400;width:100%';
@@ -12644,10 +12676,10 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       return '<div class="snx-q"><div class="snx-top"><b style="font-size:13px">Soal ' + (i + 1) + '</b><div style="display:flex;gap:8px;align-items:center">' +
         (D.category === 'TKA' ? '<select data-f="qt" data-i="' + i + '" style="border:1px solid #cbd5e1;border-radius:10px;padding:6px 8px;font-size:13px"><option value="pg"' + (pgk ? '' : ' selected') + '>Pilihan Ganda</option><option value="pgk"' + (pgk ? ' selected' : '') + '>Pilihan Ganda Kompleks</option><option value="kat"' + (kat ? ' selected' : '') + '>Pilihan Ganda Kategori (Benar/Salah)</option></select>' : '') +
         '<button type="button" class="snx-btn del" data-act="delq" data-i="' + i + '">Hapus</button></div></div>' +
-        '<textarea data-f="q" data-i="' + i + '" rows="4" placeholder="Tulis soal di sini. Untuk gambar di tengah soal: klik di teks pada posisi yang diinginkan, lalu tekan Sisipkan gambar." style="' + inp + ';margin-top:10px">' + esc(q.q) + '</textarea>' +
+        tbHtml(i) + '<textarea data-f="q" data-i="' + i + '" rows="4" placeholder="Tulis soal di sini. Untuk gambar di tengah soal: klik di teks pada posisi yang diinginkan, lalu tekan Sisipkan gambar." style="' + inp + ';margin-top:10px">' + esc(q.q) + '</textarea>' +
         '<div style="margin-top:8px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="snx-btn" style="cursor:pointer">+ Sisipkan gambar di posisi kursor<input type="file" accept="image/jpeg,image/png,image/webp" data-f="img" data-i="' + i + '" style="display:none"></label>' + chips + '</div>' +
         '<p style="font-size:11px;color:#64748b;margin-top:6px">Gambar muncul di tempat penanda [[gambar:N]] berada. Geser atau hapus penanda di teks untuk mengatur letaknya.</p>' +
-        '<div class="snx-prev" data-pv="' + i + '"' + ((q.imgs && q.imgs.length) ? '' : ' style="display:none"') + '>' + prevHtml(q) + '</div></div>' +
+        '<div class="snx-prev" data-pv="' + i + '"' + (hasPrev(q) ? '' : ' style="display:none"') + '>' + prevHtml(q) + '</div></div>' +
         '<p style="font-size:11px;color:#64748b;margin-top:10px;font-weight:700">' + (kat ? 'Pernyataan (tentukan kunci Benar atau Salah untuk tiap pernyataan)' : (pgk ? 'Opsi jawaban (centang SEMUA yang benar)' : 'Opsi jawaban (pilih satu yang benar)')) + '</p>' +
         (kat ? q.opts.map((o, k) => '<div class="snx-opt" style="flex-wrap:wrap"><b style="width:18px">' + (k + 1) + '</b><input type="text" data-f="opt" data-i="' + i + '" data-k="' + k + '" value="' + esc(o) + '" placeholder="Pernyataan ' + (k + 1) + '" style="' + inp + ';flex:1;min-width:180px">' +
           '<label style="font-size:13px;display:flex;gap:4px;align-items:center"><input type="radio" name="v' + i + '_' + k + '" data-f="val" data-i="' + i + '" data-k="' + k + '" value="1"' + (q.vals[k] === 1 ? ' checked' : '') + '> Benar</label>' +
@@ -12686,7 +12718,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const t = e.target, f = t.dataset.f; if (!f) return; const i = +t.dataset.i;
       if (f === 'title') D.title = t.value; else if (f === 'desc') D.desc = t.value; else if (f === 'deadline') D.deadline = fromInput(t.value); else if (f === 'openAt') D.openAt = fromInput(t.value);
       else if (f === 'sname') S0().name = t.value; else if (f === 'smin') S0().minutes = Number(t.value) || 0;
-      else if (f === 'q') { const qq = S0().questions[i]; qq.q = t.value; qq._caret = t.selectionStart; const pv = box.querySelector('[data-pv="' + i + '"]'); if (pv && qq.imgs.length) { pv.innerHTML = prevHtml(qq); hydrate(pv); } } else if (f === 'exp') S0().questions[i].exp = t.value;
+      else if (f === 'q') { const qq = S0().questions[i]; qq.q = t.value; qq._caret = t.selectionStart; const pv = box.querySelector('[data-pv="' + i + '"]'); if (pv) { const sh = hasPrev(qq); pv.style.display = sh ? '' : 'none'; if (sh) { pv.innerHTML = prevHtml(qq); hydrate(pv); } } } else if (f === 'exp') S0().questions[i].exp = t.value;
       else if (f === 'opt') S0().questions[i].opts[+t.dataset.k] = t.value;
     });
     ['keyup', 'click', 'focusout', 'select'].forEach((ev) => box.addEventListener(ev, (e) => {
@@ -12734,6 +12766,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     box.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act, i = +b.dataset.i, s = S0();
       if (a === 'cancel') { if (!busy && (!totalQ() && !D.title || confirm('Tutup editor? Perubahan yang belum disimpan akan hilang.'))) el.close(); }
+      else if (a === 'fmtb' || a === 'fmti') fmtApply(i, a === 'fmtb' ? 'b' : 'i');
+      else if (a === 'merge') fmtApply(i, 'merge');
       else if (a === 'addq') { s.questions.push(blankQ()); draw(); const cs = box.querySelectorAll('.snx-q'); if (cs.length) cs[cs.length - 1].scrollIntoView({ block: 'center' }); }
       else if (a === 'delq') { if (confirm('Hapus soal ini?')) { const q = s.questions[i]; (q.imgs || []).forEach((e0) => { if (e0._prev) URL.revokeObjectURL(e0._prev); }); s.questions.splice(i, 1); draw(); } }
       else if (a === 'addopt') { const q = s.questions[i]; if (q.opts.length < (q.t === 'kat' ? 8 : 5)) { q.opts.push(''); if (q.t === 'kat') q.vals.push(-1); draw(); } }
