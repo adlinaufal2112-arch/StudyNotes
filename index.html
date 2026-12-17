@@ -11814,6 +11814,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 /* ---------- Overlay (kuis, video, form admin) ---------- */
 .snp-ov{position:fixed;inset:0;z-index:1000;background:rgba(3,10,7,.86);display:flex;align-items:center;justify-content:center;padding:12px}
 .snp-box{width:100%;max-width:640px;max-height:94vh;max-height:94dvh;overflow:auto;border-radius:24px;padding:20px;background:#0c1d15;color:#e9e4d2;border:1px solid rgba(201,162,75,.3);font-family:Inter,sans-serif}
+.snp-ov.full{padding:0;align-items:stretch}.snp-box.full{max-width:none;max-height:none;height:100%;border-radius:0;padding:20px max(20px,calc((100vw - 860px)/2))}
 .snp-box.wide{max-width:860px}.snp-box.light{background:#fff;color:#0f172a;border-color:#e2e8f0}
 .snp-opt{display:block;width:100%;text-align:left;padding:12px 14px;margin-top:8px;border-radius:14px;border:1px solid rgba(201,162,75,.25);background:rgba(255,255,255,.04);color:#f1ead6;font-size:14px;cursor:pointer}
 .snp-opt.sel{border-color:#e9cf86;background:rgba(201,162,75,.16)}.snp-opt.ok{border-color:#4ade80;background:rgba(74,222,128,.14)}.snp-opt.bad{border-color:#fb7185;background:rgba(251,113,133,.14)}
@@ -11875,6 +11876,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   const items = () => (window.PREMIUM_ITEMS || []).filter((i) => !i.deleted && TYPES[i.type]);
   const fmtDate = (ms) => new Date(ms).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; } };
+  const TABS = [['soal', 'Bank Soal', 'library'], ['tka', 'TryOut TKA', 'timer'], ['utbk', 'TryOut UTBK', 'timer'], ['video', 'Video Belajar', 'circle-play']];
+  const tabType = (k) => (k === 'tka' || k === 'utbk' ? 'tryout' : k);
   const S = { tab: 'soal', q: '', subj: 'ALL', buying: false, adm: 'soal', admCat: 'ALL' };
 
   /* ---------- Tenggat TryOut: waktu WIB, jam server, panggilan API ---------- */
@@ -11961,8 +11964,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       '<div class="snp-stats">' + Object.keys(TYPES).map((t) => '<div><b>' + cnt(t) + '</b>' + TYPES[t].label + '</div>').join('') + '</div>' +
       (adm ? '<div style="margin-top:18px"><button class="snp-btn ghost" onclick="openAdminDashboard();switchAdminTab(\'premium\')">Kelola Premium</button></div>' : '') +
       '</section>' +
-      '<div class="snp-tabs" role="tablist" aria-label="Konten premium">' + Object.keys(TYPES).map((t) =>
-        '<button class="snp-tab" role="tab" aria-selected="' + (S.tab === t) + '" onclick="SNPremium.tab(\'' + t + '\')"><i data-lucide="' + TYPES[t].icon + '"></i>' + TYPES[t].label + '</button>').join('') + '</div>' +
+      '<div class="snp-tabs" role="tablist" aria-label="Konten premium">' + TABS.map((t) =>
+        '<button class="snp-tab" role="tab" aria-selected="' + (S.tab === t[0]) + '" onclick="SNPremium.tab(\'' + t[0] + '\')"><i data-lucide="' + t[2] + '"></i>' + t[1] + '</button>').join('') + '</div>' +
       '<div class="snp-tools"><input class="snp-in" type="search" id="snpQ" placeholder="Cari judul atau mata pelajaran" value="' + esc(S.q) + '" oninput="SNPremium.setQ(this.value)">' +
       '<select class="snp-in" style="flex:0 0 auto" id="snpSubj" onchange="SNPremium.setSubj(this.value)"></select></div>' +
       '<div class="snp-grid" id="snpGrid"></div>';
@@ -11977,16 +11980,18 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 
   function renderGrid(withSubjects) {
     const grid = $('snpGrid'); if (!grid) return;
-    const list = items().filter((i) => i.type === S.tab);
+    const isTry = S.tab === 'tka' || S.tab === 'utbk';
+    const list = items().filter((i) => i.type === tabType(S.tab) && (!isTry || i.category === (S.tab === 'tka' ? 'TKA' : 'UTBK')));
+    const sel = $('snpSubj'); if (sel) sel.style.display = isTry ? 'none' : '';
     if (withSubjects) {
       const subs = Array.from(new Set(list.map((i) => i.subject).filter(Boolean))).sort();
       if (S.subj !== 'ALL' && !subs.includes(S.subj)) S.subj = 'ALL';
-      $('snpSubj').innerHTML = '<option value="ALL">' + (S.tab === 'tryout' ? 'Semua kategori' : 'Semua mapel') + '</option>' + subs.map((s) => '<option value="' + esc(s) + '"' + (s === S.subj ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
+      $('snpSubj').innerHTML = '<option value="ALL">' + 'Semua mapel' + '</option>' + subs.map((s) => '<option value="' + esc(s) + '"' + (s === S.subj ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
     }
     const q = S.q.toLowerCase();
     const shown = list.filter((i) => (S.subj === 'ALL' || i.subject === S.subj) && (!q || (i.title + ' ' + i.subject + ' ' + (i.desc || '')).toLowerCase().includes(q)));
     grid.innerHTML = shown.length ? shown.map(card).join('') :
-      '<div class="snp-empty">' + (list.length ? 'Tidak ada hasil yang cocok. Coba kata kunci lain.' : 'Belum ada ' + TYPES[S.tab].label + '. Konten baru ditambahkan admin secara berkala.') + '</div>';
+      '<div class="snp-empty">' + (list.length ? 'Tidak ada hasil yang cocok. Coba kata kunci lain.' : 'Belum ada ' + TABS.find((t) => t[0] === S.tab)[1] + '. Konten baru ditambahkan admin secara berkala.') + '</div>';
     if (window.lucide) lucide.createIcons();
   }
 
@@ -12104,11 +12109,22 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     // Waktu pengerjaan dipotong oleh tenggat: timer tidak bisa melewati batas tenggat.
     let startLeft = tryout ? Math.round((Number(cfg.minutes) || Math.ceil(qs.length * 1.5)) * 60) : 0;
     if (dl) { const cap = Math.floor((dl - nowMs()) / 1000); if (cap <= 0) { showToast('Tenggat TryOut sudah lewat. Subtes ini tidak bisa dikerjakan lagi.'); if (cfg.onClose) cfg.onClose(); return; } startLeft = Math.min(startLeft, cap); }
-    const endAt = Date.now() + startLeft * 1000;
-    const st = { i: 0, a: qs.map((q) => (q.t === 'pgk' ? [] : (q.t === 'kat' ? q.opts.map(() => -1) : -1))), left: startLeft, done: false };
+    let endAt = Date.now() + startLeft * 1000;
+    const st = { started: !tryout, away: false, mute: false, resets: 0, i: 0, a: qs.map((q) => (q.t === 'pgk' ? [] : (q.t === 'kat' ? q.opts.map(() => -1) : -1))), left: startLeft, done: false };
     const el = overlay('', 'wide'); el.lock = true;
     const box = el.firstChild; let timer = null;
-    el.onclose = () => { clearInterval(timer); if (cfg.onClose) cfg.onClose(); };
+    el.onclose = () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis); window.removeEventListener('blur', leave); window.removeEventListener('focus', back);
+      try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); } catch (e) {}
+      if (cfg.onClose) cfg.onClose();
+    };
+    const ask = (m) => { st.mute = true; const r = confirm(m); setTimeout(() => { st.mute = false; }, 600); return r; };
+    const blankAns = () => qs.map((q) => (q.t === 'pgk' ? [] : (q.t === 'kat' ? q.opts.map(() => -1) : -1)));
+    // Keluar dari web, pindah aplikasi, atau buka tab baru: jawaban diulang dari awal, waktu tetap jalan.
+    function leave() { if (!tryout || !st.started || st.done || st.mute || st.away) return; st.away = true; st.a = blankAns(); st.i = 0; st.resets++; }
+    function back() { if (!st.away) return; st.away = false; if (!st.done) { draw(); showToast('Kamu meninggalkan halaman. Jawaban diulang dari awal, waktu tetap berjalan.'); } }
+    function onVis() { if (document.hidden) leave(); else back(); }
     const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
     async function sendAnswers() {
       st.done = true; clearInterval(timer);
@@ -12143,11 +12159,12 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     }
     function draw() {
       const q = qs[st.i]; const picked = st.a[st.i]; const pgk = q.t === 'pgk'; const kat = q.t === 'kat';
+      const note = tryout ? '<p style="margin-top:10px;font-size:12px;color:#e9cf86">Jangan keluar dari halaman atau membuka tab lain. Jawaban akan diulang dari awal, waktu tetap berjalan.</p>' + (st.resets ? '<p style="margin-top:6px;font-size:12.5px;color:#fb7185;font-weight:700">Kamu sudah meninggalkan halaman ' + st.resets + ' kali. Jawabanmu diulang dari awal, waktu tetap berjalan.</p>' : '') : '';
       const reveal = !tryout && !pgk && !kat && picked >= 0;
       box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font:800 14px \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc">' + esc(cfg.title) + '</b>' +
         (tryout ? '<span id="snpT" style="font:800 14px Inter;color:#e9cf86">' + mmss(st.left) + '</span>' : '') +
         '<button id="snpX" aria-label="Tutup" style="background:none;border:0;color:#a7b3a3;font-size:22px;cursor:pointer">×</button></div>' +
-        '<div class="snp-bar" style="margin-top:10px"><i style="width:' + Math.round((st.i + 1) / qs.length * 100) + '%"></i></div>' +
+        '<div class="snp-bar" style="margin-top:10px"><i style="width:' + Math.round((st.i + 1) / qs.length * 100) + '%"></i></div>' + note +
         '<p style="margin-top:16px;font-size:13px;color:#a7b3a3">Soal ' + (st.i + 1) + ' dari ' + qs.length + (pgk ? ' · Pilih semua jawaban yang benar' : '') + (kat ? ' · Tentukan Benar atau Salah untuk setiap pernyataan' : '') + '</p>' +
         '<p style="font-size:16px;line-height:1.65;margin-top:4px;white-space:pre-wrap">' + esc(q.q) + '</p>' + imgTag(q) +
         (kat ? q.opts.map((o, k) => '<div class="snp-kat"><p><b>' + (k + 1) + '.</b> ' + esc(o) + '</p><div class="snp-kb"><button class="snp-opt ' + (picked[k] === 1 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="1" aria-pressed="' + (picked[k] === 1) + '">Benar</button><button class="snp-opt ' + (picked[k] === 0 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="0" aria-pressed="' + (picked[k] === 0) + '">Salah</button></div></div>').join('') : q.opts.map((o, k) => { const on = pgk ? picked.includes(k) : k === picked;
@@ -12164,14 +12181,34 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         draw();
       });
       box.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => { st.i = +b.dataset.n; draw(); });
-      box.querySelector('#snpX').onclick = () => { if (confirm('Keluar dari latihan? Jawabanmu tidak disimpan.')) el.close(); };
+      box.querySelector('#snpX').onclick = () => { if (ask('Keluar dari latihan? Jawabanmu tidak disimpan.')) el.close(); };
       box.querySelector('#snpP').onclick = () => { st.i--; draw(); };
       const n = box.querySelector('#snpN'); if (n) n.onclick = () => { st.i++; draw(); };
       const f = box.querySelector('#snpF');
-      if (f) f.onclick = () => { const blank = qs.filter((qq, k) => !answered(qq, st.a[k])).length; if (blank && !confirm('Masih ada ' + blank + ' soal yang belum dijawab. Selesaikan sekarang?')) return; finish(); };
+      if (f) f.onclick = () => { const blank = qs.filter((qq, k) => !answered(qq, st.a[k])).length; if (blank && !ask('Masih ada ' + blank + ' soal yang belum dijawab. Selesaikan sekarang?')) return; finish(); };
     }
-    draw();
-    if (tryout) timer = setInterval(() => { st.left = Math.max(0, Math.round((endAt - Date.now()) / 1000)); const t = box.querySelector('#snpT'); if (t) t.textContent = mmss(st.left); if (st.left <= 0 && !st.done) { showToast(dl && startLeft < Math.round((Number(cfg.minutes) || 0) * 60) ? 'Tenggat tiba. Jawabanmu dikirim otomatis.' : 'Waktu habis. Jawabanmu dikumpulkan otomatis.'); finish(); } }, 1000);
+    function runTimer() { timer = setInterval(() => { st.left = Math.max(0, Math.round((endAt - Date.now()) / 1000)); const t = box.querySelector('#snpT'); if (t) t.textContent = mmss(st.left); if (st.left <= 0 && !st.done) { showToast(dl && startLeft < Math.round((Number(cfg.minutes) || 0) * 60) ? 'Tenggat tiba. Jawabanmu dikirim otomatis.' : 'Waktu habis. Jawabanmu dikumpulkan otomatis.'); finish(); } }, 1000); }
+    function begin() {
+      let left = Math.round((Number(cfg.minutes) || Math.ceil(qs.length * 1.5)) * 60);
+      if (dl) { const cap = Math.floor((dl - nowMs()) / 1000); if (cap <= 0) { showToast('Tenggat TryOut sudah lewat.'); el.close(); return; } left = Math.min(left, cap); }
+      startLeft = left; st.left = left; endAt = Date.now() + left * 1000; st.started = true;
+      el.classList.add('full'); box.classList.add('full');
+      try { const rq = el.requestFullscreen || el.webkitRequestFullscreen; if (rq) { const pr = rq.call(el); if (pr && pr.catch) pr.catch(() => {}); } } catch (e) {}
+      document.addEventListener('visibilitychange', onVis); window.addEventListener('blur', leave); window.addEventListener('focus', back);
+      draw(); runTimer();
+    }
+    function intro() {
+      box.innerHTML = '<div style="display:flex;justify-content:space-between;gap:10px"><h3 style="font:800 17px/1.35 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc">' + esc(cfg.title) + '</h3><button id="snpX" aria-label="Tutup" style="background:none;border:0;color:#a7b3a3;font-size:24px;cursor:pointer;align-self:flex-start">×</button></div>' +
+        '<p class="snp-sub" style="margin-top:6px">' + qs.length + ' soal, ' + cfg.minutes + ' menit.</p>' +
+        '<ul style="margin:14px 0 0 18px;font-size:13.5px;line-height:1.7;color:#cdd6c9;list-style:disc">' +
+        (dl ? '<li><b style="color:#e9cf86">TryOut bisa dicicil kapan saja</b>, subtes demi subtes, asal tidak melewati tenggat ' + esc(fmtDT(dl)) + '. Tiap subtes hanya bisa dikirim satu kali.</li>' : '') +
+        '<li>Tampilan akan berubah menjadi layar penuh saat kamu menekan Mulai.</li>' +
+        '<li>Waktu mulai berjalan saat kamu menekan Mulai dan tidak bisa dijeda.</li>' +
+        '<li><b style="color:#fb7185">Keluar dari web, pindah aplikasi, atau membuka tab baru akan langsung mengulang pengerjaan dari awal</b> dengan jawaban kosong, sedangkan waktu terus berjalan.</li></ul>' +
+        '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px"><button class="snp-btn ghost" id="snpNo">Batal</button><button class="snp-btn" id="snpGo">Mulai mengerjakan</button></div>';
+      box.querySelector('#snpX').onclick = () => el.close(); box.querySelector('#snpNo').onclick = () => el.close(); box.querySelector('#snpGo').onclick = begin;
+    }
+    if (tryout) intro(); else draw();
   }
 
   /* ---------- TryOut: pilih subtes ---------- */
@@ -12186,7 +12223,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const done = subs.filter((s) => bestScore(it.id + ':' + s.id) != null).length;
       box.innerHTML = '<div style="display:flex;justify-content:space-between;gap:10px"><div><span class="snp-chip">' + esc(it.category || it.level || '') + '</span>' +
         '<h3 style="font:800 17px/1.35 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc;margin-top:8px">' + esc(it.title) + '</h3>' +
-        '<p class="snp-sub" style="margin-top:4px">' + done + ' dari ' + subs.length + ' subtes sudah dikerjakan. Tiap subtes punya timer sendiri.' + (it.category === 'TKA' ? ' Kerjakan 3 mapel wajib dan 2 mapel pilihan sesuai rencanamu.' : '') + '</p></div>' +
+        '<p class="snp-sub" style="margin-top:4px">' + done + ' dari ' + subs.length + ' subtes sudah dikerjakan. Tiap subtes punya timer sendiri. Keluar dari web atau membuka tab baru akan mengulang subtes dari awal, waktu tetap berjalan.' + (it.category === 'TKA' ? ' Kerjakan 3 mapel wajib dan 2 mapel pilihan sesuai rencanamu.' : '') + '</p></div>' +
         '<button id="snpX" aria-label="Tutup" style="background:none;border:0;color:#a7b3a3;font-size:24px;cursor:pointer;align-self:flex-start">×</button></div>' +
         groups.map((g) => '<h4 class="snp-h2" style="font-size:14px;margin-top:20px">' + esc(g.n) + '</h4>' + g.l.map((s) => { const b = bestScore(it.id + ':' + s.id);
           return '<div class="snp-card" style="margin-top:8px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px"><div style="min-width:0"><h3>' + esc(s.name) + '</h3><p style="-webkit-line-clamp:2">' + s.questions.length + ' soal, ' + s.minutes + ' menit' + (b != null ? ', skor terbaik ' + b : '') + '</p></div>' +
@@ -12253,7 +12290,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const sent = info.submitted || {};
       const done = subs.filter((s) => sent[s.id]).length;
       box.innerHTML = head('<p class="snp-sub" style="margin-top:4px">' + done + ' dari ' + subs.length + ' subtes sudah dikirim. Tiap subtes punya timer sendiri dan hanya bisa dikirim satu kali.' + (it.category === 'TKA' ? ' Kerjakan 3 mapel wajib dan 2 mapel pilihan sesuai rencanamu.' : '') + '</p>' +
-        '<p style="margin-top:8px;font-size:13px;color:#e9cf86">Tenggat: ' + esc(fmtDT(dl)) + ' (sisa <span id="snpLeft"></span>). Setelah tenggat TryOut tertutup otomatis dan nilai keluar otomatis.</p>') +
+        '<p style="margin-top:8px;font-size:13px;color:#e9cf86">Tenggat: ' + esc(fmtDT(dl)) + ' (sisa <span id="snpLeft"></span>). Setelah tenggat TryOut tertutup otomatis dan nilai keluar otomatis.</p>' +
+        '<div style="margin-top:12px;padding:12px 14px;border-radius:14px;border:1px solid rgba(201,162,75,.35);background:rgba(201,162,75,.08);font-size:12.5px;line-height:1.65;color:#cdd6c9"><b style="color:#e9cf86">Penting.</b> TryOut ini bisa dicicil kapan saja, satu subtes per kesempatan, asal tidak melewati tenggat. Saat mengerjakan, tampilan menjadi layar penuh. Keluar dari web atau membuka tab baru akan langsung mengulang subtes itu dari awal dengan jawaban kosong, sedangkan waktu terus berjalan.</div>') +
         groups.map((g) => '<h4 class="snp-h2" style="font-size:14px;margin-top:20px">' + esc(g.n) + '</h4>' + g.l.map((s) => { const ok = sent[s.id];
           return '<div class="snp-card" style="margin-top:8px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px"><div style="min-width:0"><h3>' + esc(s.name) + '</h3><p style="-webkit-line-clamp:2">' + s.questions.length + ' soal, ' + s.minutes + ' menit' + (ok ? ', terkirim ' + esc(fmtDT(ok.submittedAt)) : '') + '</p></div>' +
             (ok ? '<span class="snp-chip" style="flex:0 0 auto">Terkirim</span>' : '<button class="snp-btn" style="padding:8px 14px;font-size:12px;flex:0 0 auto" data-s="' + esc(s.id) + '">Mulai</button>') + '</div>'; }).join('')).join('');
