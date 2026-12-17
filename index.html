@@ -11812,10 +11812,25 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 .snp-hero button:focus-visible,.snp-card button:focus-visible,.snp-tab:focus-visible,.snp-plan button:focus-visible{outline:3px solid #e9cf86;outline-offset:2px}
 
 /* ---------- Overlay (kuis, video, form admin) ---------- */
+.snp-ov,.snp-box,.snp-box *{box-sizing:border-box}
 .snp-ov{position:fixed;inset:0;z-index:1000;background:rgba(3,10,7,.86);display:flex;align-items:center;justify-content:center;padding:12px}
 .snp-box{width:100%;max-width:640px;max-height:94vh;max-height:94dvh;overflow:auto;border-radius:24px;padding:20px;background:#0c1d15;color:#e9e4d2;border:1px solid rgba(201,162,75,.3);font-family:Inter,sans-serif}
-.snp-ov.full{padding:0;align-items:stretch}.snp-box.full{max-width:none;max-height:none;height:100%;border-radius:0;padding:20px max(20px,calc((100vw - 860px)/2))}
 .snp-box.wide{max-width:860px}.snp-box.light{background:#fff;color:#0f172a;border-color:#e2e8f0}
+/* Mode ujian layar penuh (harus setelah .wide supaya max-width tidak kalah) */
+.snp-ov.full{padding:0;align-items:stretch;justify-content:stretch;background:#0c1d15}
+.snp-box.full{box-sizing:border-box;width:100%;max-width:none;height:100%;max-height:none;border:0;border-radius:0;padding:0 16px;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.snp-box.full>*:not(img){box-sizing:border-box;width:100%;max-width:820px;margin-left:auto;margin-right:auto}
+.snp-box.full>img{margin-left:auto;margin-right:auto}
+.snp-box.full .snp-hd{position:sticky;top:0;z-index:5;background:#0c1d15;padding:14px 0 12px;border-bottom:1px solid rgba(201,162,75,.18);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.snp-ttl{flex:1;min-width:0;font:800 14px/1.3 "Plus Jakarta Sans",Inter,sans-serif;color:#f6f0dc;overflow-wrap:anywhere}
+.snp-timer{font:800 18px Inter,sans-serif;font-variant-numeric:tabular-nums;color:#e9cf86;background:rgba(201,162,75,.14);padding:5px 12px;border-radius:999px;flex:0 0 auto}.snp-timer.warn{color:#fb7185;background:rgba(251,113,133,.16)}
+.snp-box.full .snp-qt{font-size:17px!important;line-height:1.7!important}
+.snp-box.full .snp-opt{font-size:15px;line-height:1.55;padding:14px 16px}
+.snp-opt b{color:#e9cf86;margin-right:6px}
+.snp-box.full .snp-nav button{width:38px;height:38px;font-size:13px}
+.snp-box.full .snp-ft{position:sticky;bottom:0;z-index:5;background:#0c1d15;padding:12px 0 calc(12px + env(safe-area-inset-bottom));margin-top:20px;border-top:1px solid rgba(201,162,75,.18);display:flex;gap:10px;justify-content:space-between}
+.snp-box.full .snp-ft .snp-btn{flex:1;min-height:48px;font-size:14px;white-space:normal;line-height:1.25}
+@media (min-width:700px){.snp-box.full .snp-ft .snp-btn{flex:0 1 240px}.snp-box.full{padding:0 28px}}
 .snp-opt{display:block;width:100%;text-align:left;padding:12px 14px;margin-top:8px;border-radius:14px;border:1px solid rgba(201,162,75,.25);background:rgba(255,255,255,.04);color:#f1ead6;font-size:14px;cursor:pointer}
 .snp-opt.sel{border-color:#e9cf86;background:rgba(201,162,75,.16)}.snp-opt.ok{border-color:#4ade80;background:rgba(74,222,128,.14)}.snp-opt.bad{border-color:#fb7185;background:rgba(251,113,133,.14)}
 .snp-nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
@@ -11887,6 +11902,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   const toInput = (ms) => (ms ? new Date(Number(ms) + 7 * 36e5).toISOString().slice(0, 16) : '');
   const fromInput = (v) => { const t = v ? Date.parse(v + ':00+07:00') : 0; return t > 0 ? t : 0; };
   const leftTxt = (ms) => { const m = Math.max(0, Math.floor(ms / 6e4)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); return d ? d + ' hari ' + h + ' jam' : (h ? h + ' jam ' + (m % 60) + ' menit' : (m % 60) + ' menit'); };
+  const tryOpen = (i) => (i && i.type === 'tryout' ? Number(i.openAt || 0) : 0);
+  const isLocked = (i) => tryOpen(i) > nowMs();
   const tryDL = (i) => (i && i.type === 'tryout' ? Number(i.deadline || 0) : 0);
   async function api(body) {
     const A = window.__SN_AUTH__; if (!A) throw new Error('Belum masuk.');
@@ -12002,12 +12019,13 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     else if (legacyQ) meta = i.questions.length + ' soal';
     else if (i.file) meta = (i.type === 'video' && i.minutes ? i.minutes + ' menit, ' : '') + fmtSize(i.file.size);
     const best = (i.type === 'soal' && legacyQ) ? bestScore(i.id) : null;
-    const dl = tryDL(i), shut = dl && nowMs() >= dl;
+    const dl = tryDL(i), shut = dl && nowMs() >= dl, lock = isLocked(i);
+    if (lock) meta += (meta ? ', ' : '') + 'dibuka ' + fmtDT(tryOpen(i));
     if (dl) meta += (meta ? ', ' : '') + (shut ? 'ditutup ' : 'tenggat ') + fmtDT(dl);
-    return '<article class="snp-card"><div><span class="snp-chip">' + esc(i.level || 'Umum') + '</span><span class="snp-chip">' + esc(i.subject || '-') + '</span>' + (dl ? '<span class="snp-chip">' + (shut ? 'Ditutup' : 'Sisa ' + leftTxt(dl - nowMs())) + '</span>' : '') + '</div>' +
+    return '<article class="snp-card"><div><span class="snp-chip">' + esc(i.level || 'Umum') + '</span><span class="snp-chip">' + esc(i.subject || '-') + '</span>' + (lock ? '<span class="snp-chip">Terkunci, dibuka dalam ' + leftTxt(tryOpen(i) - nowMs()) + '</span>' : (dl ? '<span class="snp-chip">' + (shut ? 'Ditutup' : 'Sisa ' + leftTxt(dl - nowMs())) + '</span>' : '')) + '</div>' +
       '<h3>' + esc(i.title) + '</h3><p>' + esc(i.desc || '') + '</p>' +
       '<div class="snp-meta"><span>' + esc(meta) + (best != null ? (meta ? ', ' : '') + 'skor terbaik ' + best : '') + '</span>' +
-      '<button class="snp-btn" style="padding:8px 14px;font-size:12px" onclick="SNPremium.open(\'' + esc(i.id) + '\')">' + (legacyQ ? 'Latihan' : (shut ? 'Lihat Hasil' : TYPES[i.type].cta)) + '</button></div></article>';
+      '<button class="snp-btn" style="padding:8px 14px;font-size:12px" onclick="SNPremium.open(\'' + esc(i.id) + '\')">' + (lock ? 'Terkunci' : (legacyQ ? 'Latihan' : (shut ? 'Lihat Hasil' : TYPES[i.type].cta))) + '</button></div></article>';
   }
 
   /* ---------- Skor ---------- */
@@ -12161,17 +12179,17 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const q = qs[st.i]; const picked = st.a[st.i]; const pgk = q.t === 'pgk'; const kat = q.t === 'kat';
       const note = tryout ? '<p style="margin-top:10px;font-size:12px;color:#e9cf86">Jangan keluar dari halaman atau membuka tab lain. Jawaban akan diulang dari awal, waktu tetap berjalan.</p>' + (st.resets ? '<p style="margin-top:6px;font-size:12.5px;color:#fb7185;font-weight:700">Kamu sudah meninggalkan halaman ' + st.resets + ' kali. Jawabanmu diulang dari awal, waktu tetap berjalan.</p>' : '') : '';
       const reveal = !tryout && !pgk && !kat && picked >= 0;
-      box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font:800 14px \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc">' + esc(cfg.title) + '</b>' +
-        (tryout ? '<span id="snpT" style="font:800 14px Inter;color:#e9cf86">' + mmss(st.left) + '</span>' : '') +
+      box.innerHTML = '<div class="snp-hd" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b class="snp-ttl">' + esc(cfg.title) + '</b>' +
+        (tryout ? '<span id="snpT" class="snp-timer' + (st.left < 300 ? ' warn' : '') + '">' + mmss(st.left) + '</span>' : '') +
         '<button id="snpX" aria-label="Tutup" style="background:none;border:0;color:#a7b3a3;font-size:22px;cursor:pointer">×</button></div>' +
         '<div class="snp-bar" style="margin-top:10px"><i style="width:' + Math.round((st.i + 1) / qs.length * 100) + '%"></i></div>' + note +
         '<p style="margin-top:16px;font-size:13px;color:#a7b3a3">Soal ' + (st.i + 1) + ' dari ' + qs.length + (pgk ? ' · Pilih semua jawaban yang benar' : '') + (kat ? ' · Tentukan Benar atau Salah untuk setiap pernyataan' : '') + '</p>' +
-        '<p style="font-size:16px;line-height:1.65;margin-top:4px;white-space:pre-wrap">' + esc(q.q) + '</p>' + imgTag(q) +
+        '<p class="snp-qt" style="font-size:16px;line-height:1.65;margin-top:4px;white-space:pre-wrap">' + esc(q.q) + '</p>' + imgTag(q) +
         (kat ? q.opts.map((o, k) => '<div class="snp-kat"><p><b>' + (k + 1) + '.</b> ' + esc(o) + '</p><div class="snp-kb"><button class="snp-opt ' + (picked[k] === 1 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="1" aria-pressed="' + (picked[k] === 1) + '">Benar</button><button class="snp-opt ' + (picked[k] === 0 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="0" aria-pressed="' + (picked[k] === 0) + '">Salah</button></div></div>').join('') : q.opts.map((o, k) => { const on = pgk ? picked.includes(k) : k === picked;
           return '<button class="snp-opt ' + (reveal ? (k === q.key ? 'ok' : (k === picked ? 'bad' : '')) : (on ? 'sel' : '')) + '" data-k="' + k + '" aria-pressed="' + on + '"><b>' + L(k) + '.</b> ' + esc(o) + '</button>'; }).join('')) +
         (reveal && q.exp ? '<p style="margin-top:12px;font-size:13px;color:#cdd6c9;line-height:1.6"><b>Pembahasan:</b> ' + esc(q.exp) + '</p>' : '') +
         (tryout ? '<div class="snp-nav">' + qs.map((qq, k) => '<button class="' + (answered(qq, st.a[k]) ? 'done ' : '') + (k === st.i ? 'cur' : '') + '" data-n="' + k + '">' + (k + 1) + '</button>').join('') + '</div>' : '') +
-        '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:16px"><button class="snp-btn ghost" id="snpP"' + (st.i === 0 ? ' disabled' : '') + '>Sebelumnya</button>' +
+        '<div class="snp-ft" style="display:flex;justify-content:space-between;gap:8px;margin-top:16px"><button class="snp-btn ghost" id="snpP"' + (st.i === 0 ? ' disabled' : '') + '>Sebelumnya</button>' +
         (st.i === qs.length - 1 ? '<button class="snp-btn" id="snpF">Selesai dan lihat skor</button>' : '<button class="snp-btn" id="snpN">Berikutnya</button>') + '</div>';
       hydrate(box);
       box.querySelectorAll('.snp-opt[data-kk]').forEach((b) => b.onclick = () => { st.a[st.i][+b.dataset.kk] = +b.dataset.kv; draw(); });
@@ -12187,7 +12205,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const f = box.querySelector('#snpF');
       if (f) f.onclick = () => { const blank = qs.filter((qq, k) => !answered(qq, st.a[k])).length; if (blank && !ask('Masih ada ' + blank + ' soal yang belum dijawab. Selesaikan sekarang?')) return; finish(); };
     }
-    function runTimer() { timer = setInterval(() => { st.left = Math.max(0, Math.round((endAt - Date.now()) / 1000)); const t = box.querySelector('#snpT'); if (t) t.textContent = mmss(st.left); if (st.left <= 0 && !st.done) { showToast(dl && startLeft < Math.round((Number(cfg.minutes) || 0) * 60) ? 'Tenggat tiba. Jawabanmu dikirim otomatis.' : 'Waktu habis. Jawabanmu dikumpulkan otomatis.'); finish(); } }, 1000); }
+    function runTimer() { timer = setInterval(() => { st.left = Math.max(0, Math.round((endAt - Date.now()) / 1000)); const t = box.querySelector('#snpT'); if (t) { t.textContent = mmss(st.left); t.classList.toggle('warn', st.left < 300); } if (st.left <= 0 && !st.done) { showToast(dl && startLeft < Math.round((Number(cfg.minutes) || 0) * 60) ? 'Tenggat tiba. Jawabanmu dikirim otomatis.' : 'Waktu habis. Jawabanmu dikumpulkan otomatis.'); finish(); } }, 1000); }
     function begin() {
       let left = Math.round((Number(cfg.minutes) || Math.ceil(qs.length * 1.5)) * 60);
       if (dl) { const cap = Math.floor((dl - nowMs()) / 1000); if (cap <= 0) { showToast('Tenggat TryOut sudah lewat.'); el.close(); return; } left = Math.min(left, cap); }
@@ -12213,6 +12231,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 
   /* ---------- TryOut: pilih subtes ---------- */
   function openTryout(it) {
+    if (isLocked(it)) { showToast('TryOut ini terkunci. Dibuka otomatis pada ' + fmtDT(tryOpen(it)) + '.'); return; }
     if (tryDL(it)) return openTryoutDL(it);
     const subs = (it.subtests || []).filter((s) => (s.questions || []).length);
     if (!subs.length) { showToast('Soal untuk TryOut ini belum diisi admin.'); return; }
@@ -12307,6 +12326,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
           onClose: () => { if (document.body.contains(box)) drawOpen(); } });
       });
     }
+    if (info.status === 'locked') { box.innerHTML = head('<p class="snp-sub" style="margin-top:8px">TryOut ini terkunci dan dibuka otomatis pada ' + esc(fmtDT(info.openAt)) + '.</p>'); bindX(); return; }
     if (info.status === 'final') drawResult();
     else if (nowMs() >= dl) drawWait();
     else drawOpen();
@@ -12547,7 +12567,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   const mkey = (m) => (m && (m.path || m.fileId)) || '';
 
   function tryoutEditor(old, cat0) {
-    const D = old ? JSON.parse(JSON.stringify(old)) : { id: 'PI-' + Date.now().toString(36), type: 'tryout', title: '', category: cat0 || 'UTBK', desc: '', subtests: template(cat0 || 'UTBK'), deadline: 0 };
+    const D = old ? JSON.parse(JSON.stringify(old)) : { id: 'PI-' + Date.now().toString(36), type: 'tryout', title: '', category: cat0 || 'UTBK', desc: '', subtests: template(cat0 || 'UTBK'), deadline: 0, openAt: 0 };
     D.subtests.forEach((s) => { s.questions = s.questions || []; });
     let cur = 0, busy = false;
     const el = overlay('', 'wide light'); el.lock = true; const box = el.firstChild;
@@ -12583,6 +12603,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         '<div class="snx-grid">' + fld('Judul TryOut', '<input data-f="title" value="' + esc(D.title) + '" placeholder="Contoh: TryOut UTBK 1">') +
         fld('Kategori', '<select data-f="category"' + (old ? ' disabled' : '') + '><option' + (D.category === 'TKA' ? ' selected' : '') + '>TKA</option><option' + (D.category === 'UTBK' ? ' selected' : '') + '>UTBK</option></select>') + '</div>' +
         fld('Deskripsi (opsional)', '<input data-f="desc" value="' + esc(D.desc || '') + '">') +
+        fld('Kunci TryOut: dibuka pada (waktu WIB). Kosongkan bila langsung terbuka.', '<input data-f="openAt" type="datetime-local" value="' + esc(toInput(D.openAt)) + '">') +
+        '<p style="font-size:11px;color:#64748b;margin:-2px 0 8px">Sebelum waktu ini TryOut terkunci dan tidak bisa dikerjakan. Terbuka otomatis saat waktunya tiba, jadi kamu bisa menyiapkan banyak TryOut sekaligus.</p>' +
         fld('Tenggat TryOut (waktu WIB). Kosongkan bila tanpa tenggat.', '<input data-f="deadline" type="datetime-local" value="' + esc(toInput(D.deadline)) + '">') +
         '<p style="font-size:11px;color:#64748b;margin:-2px 0 8px">Bila diisi: member mengirim jawaban satu kali per subtes, TryOut tertutup otomatis saat tenggat, dan nilai IRT keluar otomatis. Jangan ubah soal atau kunci setelah ada peserta mengirim jawaban.</p>' +
         '<div class="snx-row" style="margin-top:6px">' + fld('Subtes / mata pelajaran (angka = jumlah soal terisi)', '<select data-f="cur">' + gs.map((g) => '<optgroup label="' + esc(g.n) + '">' + g.l.map((p) => '<option value="' + p[1] + '"' + (p[1] === cur ? ' selected' : '') + '>' + esc(p[0].name) + ' (' + p[0].questions.length + ')</option>').join('') + '</optgroup>').join('') + '</select>') +
@@ -12598,7 +12620,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 
     box.addEventListener('input', (e) => {
       const t = e.target, f = t.dataset.f; if (!f) return; const i = +t.dataset.i;
-      if (f === 'title') D.title = t.value; else if (f === 'desc') D.desc = t.value; else if (f === 'deadline') D.deadline = fromInput(t.value);
+      if (f === 'title') D.title = t.value; else if (f === 'desc') D.desc = t.value; else if (f === 'deadline') D.deadline = fromInput(t.value); else if (f === 'openAt') D.openAt = fromInput(t.value);
       else if (f === 'sname') S0().name = t.value; else if (f === 'smin') S0().minutes = Number(t.value) || 0;
       else if (f === 'q') S0().questions[i].q = t.value; else if (f === 'exp') S0().questions[i].exp = t.value;
       else if (f === 'opt') S0().questions[i].opts[+t.dataset.k] = t.value;
@@ -12647,6 +12669,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     async function save() {
       if (busy) return;
       const title = D.title.trim(); if (!title) { showToast('Isi judul TryOut dulu.'); return; }
+      if (D.openAt && D.deadline && D.openAt >= D.deadline) { showToast('Waktu buka harus sebelum tenggat.'); return; }
       if (D.deadline && D.deadline <= nowMs() + 60000 && !(old && Number(old.deadline) === D.deadline)) { showToast('Tenggat harus di masa depan (minimal 1 menit dari sekarang).'); return; }
       for (let si = 0; si < D.subtests.length; si++) {
         const s = D.subtests[si];
@@ -12670,7 +12693,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         for (const q of pend) { showToast('Mengunggah gambar ' + (++n) + ' dari ' + pend.length + '...'); q.img = await putFile(q._file, 'soal.jpg', 'image/jpeg'); q._file = null; }
         const subtests = clean();
         const it = Object.assign({}, old || {}, { id: D.id, type: 'tryout', title, category: D.category, level: D.category, subject: D.category, desc: (D.desc || '').trim(),
-          minutes: subtests.filter((s) => s.questions.length).reduce((x, s) => x + s.minutes, 0), deadline: D.deadline || 0, subtests, questions: [], url: '', body: '', file: null, updatedAtMs: Date.now() });
+          minutes: subtests.filter((s) => s.questions.length).reduce((x, s) => x + s.minutes, 0), deadline: D.deadline || 0, openAt: D.openAt || 0, subtests, questions: [], url: '', body: '', file: null, updatedAtMs: Date.now() });
         const doc = JSON.parse(JSON.stringify(it));
         upsert(window.PREMIUM_ITEMS, doc);
         const saved = await push('sn_premium_items', doc.id, doc);
@@ -12726,7 +12749,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const seg = '<div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">' + secs.map((x) => '<button type="button" onclick="SNPremium.adm(\'' + x[0] + '\')" class="px-3 py-1.5 rounded-xl text-xs font-display font-bold border cursor-pointer shrink-0 ' + (S.adm === x[0] ? 'bg-brand-green text-white border-brand-green' : 'bg-white text-slate-600 border-brand-border') + '">' + x[1] + '</button>').join('') + '</div>';
     const itemRow = (i) => {
       let sub;
-      if (i.type === 'tryout') { const f = (i.subtests || []).filter((s) => (s.questions || []).length); sub = esc(i.category || '') + ', ' + f.length + ' subtes terisi, ' + f.reduce((n, s) => n + s.questions.length, 0) + ' soal, ' + (tryDL(i) ? (nowMs() >= tryDL(i) ? 'ditutup ' : 'tenggat ') + esc(fmtDT(tryDL(i))) : 'tanpa tenggat'); }
+      if (i.type === 'tryout') { const f = (i.subtests || []).filter((s) => (s.questions || []).length); sub = esc(i.category || '') + ', ' + f.length + ' subtes terisi, ' + f.reduce((n, s) => n + s.questions.length, 0) + ' soal, ' + (isLocked(i) ? 'terkunci sampai ' + esc(fmtDT(tryOpen(i))) + ', ' : '') + (tryDL(i) ? (nowMs() >= tryDL(i) ? 'ditutup ' : 'tenggat ') + esc(fmtDT(tryDL(i))) : 'tanpa tenggat'); }
       else sub = esc(i.level || '') + ', ' + esc(i.subject || '') + ', ' + (i.file ? esc(i.file.name || 'berkas') + ' (' + fmtSize(i.file.size) + ')' : (i.url ? 'link lama' : ((i.questions || []).length ? i.questions.length + ' soal (format lama)' : 'belum ada berkas')));
       return '<div class="' + row + '"><div class="min-w-0"><p class="font-display font-bold text-brand-ink truncate">' + esc(i.title) + '</p><p class="text-[11px] text-slate-500 truncate">' + sub + '</p></div><div class="flex gap-1.5">' + (tryDL(i) ? '<button type="button" class="' + eb + '" onclick="SNPremium.results(\'' + esc(i.id) + '\')">Hasil</button>' : '') + '<button type="button" class="' + eb + '" onclick="SNPremium.edit(\'' + esc(i.id) + '\')">Edit</button><button type="button" class="' + db + '" onclick="SNPremium.del(\'' + esc(i.id) + '\')">Hapus</button></div></div>';
     };
@@ -12771,6 +12794,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (m && !m.classList.contains('hidden') && state.adminTab === 'premium') window.renderAdminDashboardBody();
   }
 
+  // Kartu TryOut diperbarui berkala supaya kunci terbuka dan tenggat tertutup otomatis tanpa muat ulang.
+  setInterval(() => { if (!host.classList.contains('hidden') && (S.tab === 'tka' || S.tab === 'utbk') && !document.querySelector('.snp-ov')) renderGrid(false); }, 30000);
   window.SNPremium = {
     refresh,
     buy,
