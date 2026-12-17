@@ -11825,6 +11825,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 .snp-f{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:#475569;margin-top:10px}
 .snp-f input,.snp-f select,.snp-f textarea{border:1px solid #cbd5e1;border-radius:12px;padding:9px 12px;font-size:16px;background:#fff;color:#0f172a;font-weight:400}
 .snp-qimg{display:block;max-width:100%;max-height:340px;margin-top:12px;border-radius:12px;background:#fff;object-fit:contain}
+.snp-kat{margin-top:10px;padding:12px;border-radius:14px;border:1px solid rgba(201,162,75,.22);background:rgba(255,255,255,.03)}.snp-kat p{font-size:14px;line-height:1.55;white-space:pre-wrap}.snp-kb{display:flex;gap:8px;margin-top:8px}.snp-kb .snp-opt{margin-top:0;text-align:center}
 .snp-pdf{display:block;width:100%;height:72vh;height:72dvh;border:0;border-radius:12px;background:#fff;margin-top:12px}
 .snx-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .snx-grid{display:grid;grid-template-columns:1fr 150px;gap:10px}
@@ -12068,17 +12069,18 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   /* ---------- Mesin kuis (PG dan PG Kompleks, soal bergambar) ---------- */
   const L = (k) => String.fromCharCode(65 + k);
   const sameSet = (a, b) => { const x = (a || []).slice().sort().join(','), y = (b || []).slice().sort().join(','); return y !== '' && x === y; };
-  const isOk = (q, a) => (q.t === 'pgk' ? sameSet(a, q.keys) : a === q.key);
-  const answered = (q, a) => (q.t === 'pgk' ? Array.isArray(a) && a.length > 0 : a >= 0);
-  const ansTxt = (q, a) => (q.t === 'pgk' ? (a && a.length ? a.slice().sort().map(L).join(', ') : 'kosong') : (a < 0 ? 'kosong' : L(a) + '. ' + q.opts[a]));
-  const keyTxt = (q) => (q.t === 'pgk' ? (q.keys || []).map((k) => L(k) + '. ' + q.opts[k]).join('; ') : L(q.key) + '. ' + q.opts[q.key]);
+  const isOk = (q, a) => (q.t === 'pgk' ? sameSet(a, q.keys) : (q.t === 'kat' ? (Array.isArray(a) && a.length === (q.vals || []).length && a.every((v, i) => v === q.vals[i])) : a === q.key));
+  const answered = (q, a) => (q.t === 'pgk' ? Array.isArray(a) && a.length > 0 : (q.t === 'kat' ? Array.isArray(a) && a.length > 0 && a.every((v) => v >= 0) : a >= 0));
+  const katTxt = (vals) => vals.map((v, i) => (i + 1) + '. ' + (v < 0 ? 'kosong' : (v === 1 ? 'Benar' : 'Salah'))).join('; ');
+  const ansTxt = (q, a) => (q.t === 'kat' ? katTxt(a) : q.t === 'pgk' ? (a && a.length ? a.slice().sort().map(L).join(', ') : 'kosong') : (a < 0 ? 'kosong' : L(a) + '. ' + q.opts[a]));
+  const keyTxt = (q) => (q.t === 'kat' ? katTxt(q.vals) : q.t === 'pgk' ? (q.keys || []).map((k) => L(k) + '. ' + q.opts[k]).join('; ') : L(q.key) + '. ' + q.opts[q.key]);
   const imgTag = (q) => (q.img ? '<img class="snp-qimg" alt="Gambar soal" data-fm="' + fmRef(q.img) + '">' : '');
 
   function runQuiz(cfg) {
     const qs = cfg.qs || [];
     if (!qs.length) { showToast('Soal belum diisi admin.'); return; }
     const tryout = !!cfg.tryout;
-    const st = { i: 0, a: qs.map((q) => (q.t === 'pgk' ? [] : -1)), left: tryout ? Math.round((Number(cfg.minutes) || Math.ceil(qs.length * 1.5)) * 60) : 0, done: false };
+    const st = { i: 0, a: qs.map((q) => (q.t === 'pgk' ? [] : (q.t === 'kat' ? q.opts.map(() => -1) : -1))), left: tryout ? Math.round((Number(cfg.minutes) || Math.ceil(qs.length * 1.5)) * 60) : 0, done: false };
     const el = overlay('', 'wide'); el.lock = true;
     const box = el.firstChild; let timer = null;
     el.onclose = () => { clearInterval(timer); if (cfg.onClose) cfg.onClose(); };
@@ -12099,22 +12101,23 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       box.querySelector('#snpDone').onclick = () => el.close();
     }
     function draw() {
-      const q = qs[st.i]; const picked = st.a[st.i]; const pgk = q.t === 'pgk';
-      const reveal = !tryout && !pgk && picked >= 0;
+      const q = qs[st.i]; const picked = st.a[st.i]; const pgk = q.t === 'pgk'; const kat = q.t === 'kat';
+      const reveal = !tryout && !pgk && !kat && picked >= 0;
       box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font:800 14px \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc">' + esc(cfg.title) + '</b>' +
         (tryout ? '<span id="snpT" style="font:800 14px Inter;color:#e9cf86">' + mmss(st.left) + '</span>' : '') +
         '<button id="snpX" aria-label="Tutup" style="background:none;border:0;color:#a7b3a3;font-size:22px;cursor:pointer">×</button></div>' +
         '<div class="snp-bar" style="margin-top:10px"><i style="width:' + Math.round((st.i + 1) / qs.length * 100) + '%"></i></div>' +
-        '<p style="margin-top:16px;font-size:13px;color:#a7b3a3">Soal ' + (st.i + 1) + ' dari ' + qs.length + (pgk ? ' · Pilih semua jawaban yang benar' : '') + '</p>' +
+        '<p style="margin-top:16px;font-size:13px;color:#a7b3a3">Soal ' + (st.i + 1) + ' dari ' + qs.length + (pgk ? ' · Pilih semua jawaban yang benar' : '') + (kat ? ' · Tentukan Benar atau Salah untuk setiap pernyataan' : '') + '</p>' +
         '<p style="font-size:16px;line-height:1.65;margin-top:4px;white-space:pre-wrap">' + esc(q.q) + '</p>' + imgTag(q) +
-        q.opts.map((o, k) => { const on = pgk ? picked.includes(k) : k === picked;
-          return '<button class="snp-opt ' + (reveal ? (k === q.key ? 'ok' : (k === picked ? 'bad' : '')) : (on ? 'sel' : '')) + '" data-k="' + k + '" aria-pressed="' + on + '"><b>' + L(k) + '.</b> ' + esc(o) + '</button>'; }).join('') +
+        (kat ? q.opts.map((o, k) => '<div class="snp-kat"><p><b>' + (k + 1) + '.</b> ' + esc(o) + '</p><div class="snp-kb"><button class="snp-opt ' + (picked[k] === 1 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="1" aria-pressed="' + (picked[k] === 1) + '">Benar</button><button class="snp-opt ' + (picked[k] === 0 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="0" aria-pressed="' + (picked[k] === 0) + '">Salah</button></div></div>').join('') : q.opts.map((o, k) => { const on = pgk ? picked.includes(k) : k === picked;
+          return '<button class="snp-opt ' + (reveal ? (k === q.key ? 'ok' : (k === picked ? 'bad' : '')) : (on ? 'sel' : '')) + '" data-k="' + k + '" aria-pressed="' + on + '"><b>' + L(k) + '.</b> ' + esc(o) + '</button>'; }).join('')) +
         (reveal && q.exp ? '<p style="margin-top:12px;font-size:13px;color:#cdd6c9;line-height:1.6"><b>Pembahasan:</b> ' + esc(q.exp) + '</p>' : '') +
         (tryout ? '<div class="snp-nav">' + qs.map((qq, k) => '<button class="' + (answered(qq, st.a[k]) ? 'done ' : '') + (k === st.i ? 'cur' : '') + '" data-n="' + k + '">' + (k + 1) + '</button>').join('') + '</div>' : '') +
         '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:16px"><button class="snp-btn ghost" id="snpP"' + (st.i === 0 ? ' disabled' : '') + '>Sebelumnya</button>' +
         (st.i === qs.length - 1 ? '<button class="snp-btn" id="snpF">Selesai dan lihat skor</button>' : '<button class="snp-btn" id="snpN">Berikutnya</button>') + '</div>';
       hydrate(box);
-      box.querySelectorAll('.snp-opt').forEach((b) => b.onclick = () => {
+      box.querySelectorAll('.snp-opt[data-kk]').forEach((b) => b.onclick = () => { st.a[st.i][+b.dataset.kk] = +b.dataset.kv; draw(); });
+      box.querySelectorAll('.snp-opt[data-k]').forEach((b) => b.onclick = () => {
         if (reveal) return; const k = +b.dataset.k;
         if (pgk) { const a = st.a[st.i]; const at = a.indexOf(k); if (at >= 0) a.splice(at, 1); else a.push(k); } else st.a[st.i] = k;
         draw();
@@ -12364,7 +12367,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (cat === 'TKA') return TKA_WAJIB.map((x) => mk('Wajib', x[0], x[1])).concat(TKA_PILIHAN.map((x) => mk('Pilihan', x, 60)));
     return UTBK_SUB.map((x) => mk(x[0], x[1], x[2]));
   }
-  const blankQ = () => ({ t: 'pg', q: '', img: null, opts: ['', '', '', '', ''], key: -1, keys: [], exp: '' });
+  const blankQ = () => ({ t: 'pg', q: '', img: null, opts: ['', '', '', '', ''], key: -1, keys: [], vals: [], exp: '' });
   const mkey = (m) => (m && (m.path || m.fileId)) || '';
 
   function tryoutEditor(old, cat0) {
@@ -12378,19 +12381,22 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const inp = 'border:1px solid #cbd5e1;border-radius:12px;padding:9px 12px;font-size:16px;background:#fff;color:#0f172a;font-weight:400;width:100%';
 
     function qHtml(q, i) {
-      const pgk = q.t === 'pgk';
+      const pgk = q.t === 'pgk', kat = q.t === 'kat';
       const im = q._prev ? '<img class="snx-img" src="' + q._prev + '" alt="Pratinjau gambar">' : (q.img ? '<img class="snx-img" alt="Gambar soal" data-fm="' + fmRef(q.img) + '">' : '');
       return '<div class="snx-q"><div class="snx-top"><b style="font-size:13px">Soal ' + (i + 1) + '</b><div style="display:flex;gap:8px;align-items:center">' +
-        (D.category === 'TKA' ? '<select data-f="qt" data-i="' + i + '" style="border:1px solid #cbd5e1;border-radius:10px;padding:6px 8px;font-size:13px"><option value="pg"' + (pgk ? '' : ' selected') + '>Pilihan Ganda</option><option value="pgk"' + (pgk ? ' selected' : '') + '>Pilihan Ganda Kompleks</option></select>' : '') +
+        (D.category === 'TKA' ? '<select data-f="qt" data-i="' + i + '" style="border:1px solid #cbd5e1;border-radius:10px;padding:6px 8px;font-size:13px"><option value="pg"' + (pgk ? '' : ' selected') + '>Pilihan Ganda</option><option value="pgk"' + (pgk ? ' selected' : '') + '>Pilihan Ganda Kompleks</option><option value="kat"' + (kat ? ' selected' : '') + '>Pilihan Ganda Kategori (Benar/Salah)</option></select>' : '') +
         '<button type="button" class="snx-btn del" data-act="delq" data-i="' + i + '">Hapus</button></div></div>' +
         '<textarea data-f="q" data-i="' + i + '" rows="3" placeholder="Tulis soal di sini" style="' + inp + ';margin-top:10px">' + esc(q.q) + '</textarea>' +
         '<div style="margin-top:8px">' + im + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><label class="snx-btn" style="cursor:pointer">' + ((q.img || q._prev) ? 'Ganti gambar' : 'Tambah gambar') + '<input type="file" accept="image/jpeg,image/png,image/webp" data-f="img" data-i="' + i + '" style="display:none"></label>' +
         ((q.img || q._prev) ? '<button type="button" class="snx-btn" data-act="rmimg" data-i="' + i + '">Hapus gambar</button>' : '') + '</div></div>' +
-        '<p style="font-size:11px;color:#64748b;margin-top:10px;font-weight:700">' + (pgk ? 'Opsi jawaban (centang SEMUA yang benar)' : 'Opsi jawaban (pilih satu yang benar)') + '</p>' +
-        q.opts.map((o, k) => '<div class="snx-opt"><input type="' + (pgk ? 'checkbox' : 'radio') + '" name="k' + i + '" data-f="' + (pgk ? 'keys' : 'key') + '" data-i="' + i + '" data-k="' + k + '"' + ((pgk ? q.keys.includes(k) : q.key === k) ? ' checked' : '') + ' aria-label="Jawaban benar ' + L(k) + '"><b style="width:18px">' + L(k) + '</b>' +
+        '<p style="font-size:11px;color:#64748b;margin-top:10px;font-weight:700">' + (kat ? 'Pernyataan (tentukan kunci Benar atau Salah untuk tiap pernyataan)' : (pgk ? 'Opsi jawaban (centang SEMUA yang benar)' : 'Opsi jawaban (pilih satu yang benar)')) + '</p>' +
+        (kat ? q.opts.map((o, k) => '<div class="snx-opt" style="flex-wrap:wrap"><b style="width:18px">' + (k + 1) + '</b><input type="text" data-f="opt" data-i="' + i + '" data-k="' + k + '" value="' + esc(o) + '" placeholder="Pernyataan ' + (k + 1) + '" style="' + inp + ';flex:1;min-width:180px">' +
+          '<label style="font-size:13px;display:flex;gap:4px;align-items:center"><input type="radio" name="v' + i + '_' + k + '" data-f="val" data-i="' + i + '" data-k="' + k + '" value="1"' + (q.vals[k] === 1 ? ' checked' : '') + '> Benar</label>' +
+          '<label style="font-size:13px;display:flex;gap:4px;align-items:center"><input type="radio" name="v' + i + '_' + k + '" data-f="val" data-i="' + i + '" data-k="' + k + '" value="0"' + (q.vals[k] === 0 ? ' checked' : '') + '> Salah</label>' +
+          (q.opts.length > 2 ? '<button type="button" class="snx-btn" data-act="delopt" data-i="' + i + '" data-k="' + k + '" aria-label="Hapus pernyataan ' + (k + 1) + '">×</button>' : '') + '</div>').join('') : q.opts.map((o, k) => '<div class="snx-opt"><input type="' + (pgk ? 'checkbox' : 'radio') + '" name="k' + i + '" data-f="' + (pgk ? 'keys' : 'key') + '" data-i="' + i + '" data-k="' + k + '"' + ((pgk ? q.keys.includes(k) : q.key === k) ? ' checked' : '') + ' aria-label="Jawaban benar ' + L(k) + '"><b style="width:18px">' + L(k) + '</b>' +
           '<input type="text" data-f="opt" data-i="' + i + '" data-k="' + k + '" value="' + esc(o) + '" placeholder="Opsi ' + L(k) + '" style="' + inp + '">' +
-          (q.opts.length > 2 ? '<button type="button" class="snx-btn" data-act="delopt" data-i="' + i + '" data-k="' + k + '" aria-label="Hapus opsi ' + L(k) + '">×</button>' : '') + '</div>').join('') +
-        (q.opts.length < 5 ? '<button type="button" class="snx-btn" style="margin-top:8px" data-act="addopt" data-i="' + i + '">+ Opsi</button>' : '') +
+          (q.opts.length > 2 ? '<button type="button" class="snx-btn" data-act="delopt" data-i="' + i + '" data-k="' + k + '" aria-label="Hapus opsi ' + L(k) + '">×</button>' : '') + '</div>').join('')) +
+        (q.opts.length < (kat ? 8 : 5) ? '<button type="button" class="snx-btn" style="margin-top:8px" data-act="addopt" data-i="' + i + '">' + (kat ? '+ Pernyataan' : '+ Opsi') + '</button>' : '') +
         '<textarea data-f="exp" data-i="' + i + '" rows="2" placeholder="Pembahasan (opsional)" style="' + inp + ';margin-top:10px">' + esc(q.exp || '') + '</textarea></div>';
     }
 
@@ -12426,7 +12432,19 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         D.category = t.value; D.subtests = template(D.category); cur = 0; draw();
       } else if (f === 'cur') { cur = +t.value; draw(); box.scrollTop = 0; }
       else if (f === 'sname') { draw(); }
-      else if (f === 'qt') { if (t.value === 'pgk') { q.keys = q.key >= 0 ? [q.key] : []; q.t = 'pgk'; } else { q.key = q.keys.length ? q.keys[0] : -1; q.t = 'pg'; } draw(); }
+      else if (f === 'qt') {
+        const from = q.t, to = t.value;
+        if (from === to) return;
+        const keyNow = from === 'pgk' ? (q.keys.length ? q.keys[0] : -1) : (from === 'pg' ? q.key : -1);
+        if (to === 'pgk') { q.keys = keyNow >= 0 ? [keyNow] : []; q.key = -1; }
+        else if (to === 'pg') { q.key = keyNow; q.keys = []; }
+        else { q.key = -1; q.keys = []; }
+        if (from === 'kat') q.opts = q.opts.slice(0, 5);
+        while (q.opts.length < (to === 'kat' ? 2 : 5)) q.opts.push('');
+        q.vals = to === 'kat' ? q.opts.map(() => -1) : [];
+        q.t = to; draw();
+      }
+      else if (f === 'val') { q.vals[+t.dataset.k] = +t.value; }
       else if (f === 'key') { q.key = +t.dataset.k; }
       else if (f === 'keys') { const k = +t.dataset.k; const at = q.keys.indexOf(k); if (t.checked && at < 0) q.keys.push(k); if (!t.checked && at >= 0) q.keys.splice(at, 1); }
       else if (f === 'img') {
@@ -12440,8 +12458,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       if (a === 'cancel') { if (!busy && (!totalQ() && !D.title || confirm('Tutup editor? Perubahan yang belum disimpan akan hilang.'))) el.close(); }
       else if (a === 'addq') { s.questions.push(blankQ()); draw(); const cs = box.querySelectorAll('.snx-q'); if (cs.length) cs[cs.length - 1].scrollIntoView({ block: 'center' }); }
       else if (a === 'delq') { if (confirm('Hapus soal ini?')) { const q = s.questions[i]; if (q._prev) URL.revokeObjectURL(q._prev); s.questions.splice(i, 1); draw(); } }
-      else if (a === 'addopt') { const q = s.questions[i]; if (q.opts.length < 5) { q.opts.push(''); draw(); } }
-      else if (a === 'delopt') { const q = s.questions[i], k = +b.dataset.k; q.opts.splice(k, 1); if (q.key === k) q.key = -1; else if (q.key > k) q.key--; q.keys = q.keys.filter((x) => x !== k).map((x) => (x > k ? x - 1 : x)); draw(); }
+      else if (a === 'addopt') { const q = s.questions[i]; if (q.opts.length < (q.t === 'kat' ? 8 : 5)) { q.opts.push(''); if (q.t === 'kat') q.vals.push(-1); draw(); } }
+      else if (a === 'delopt') { const q = s.questions[i], k = +b.dataset.k; q.opts.splice(k, 1); if (q.t === 'kat') q.vals.splice(k, 1); if (q.key === k) q.key = -1; else if (q.key > k) q.key--; q.keys = q.keys.filter((x) => x !== k).map((x) => (x > k ? x - 1 : x)); draw(); }
       else if (a === 'rmimg') { const q = s.questions[i]; if (q._prev) URL.revokeObjectURL(q._prev); q._prev = null; q._file = null; q.img = null; draw(); }
       else if (a === 'addsub') { const n = prompt('Nama subtes / mata pelajaran baru:'); if (n && n.trim()) { D.subtests.push({ id: 'ST' + Date.now().toString(36), name: n.trim(), group: D.category === 'TKA' ? 'Pilihan' : 'Tambahan', minutes: D.category === 'TKA' ? 60 : 30, questions: [] }); cur = D.subtests.length - 1; draw(); } }
       else if (a === 'delsub') { if (D.subtests.length < 2) { showToast('Minimal harus ada satu subtes.'); return; } if (confirm('Hapus subtes "' + s.name + '" beserta ' + s.questions.length + ' soalnya?')) { D.subtests.splice(cur, 1); cur = 0; draw(); } }
@@ -12456,15 +12474,16 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         for (let qi = 0; qi < s.questions.length; qi++) {
           const q = s.questions[qi]; let err = '';
           if (!q.q.trim() && !q.img && !q._file) err = 'isi soal atau gambar masih kosong';
-          else if (q.opts.some((o) => !o.trim())) err = 'ada opsi jawaban yang kosong (hapus opsi yang tidak dipakai)';
-          else if (q.t === 'pgk' ? !q.keys.length : !(q.key >= 0 && q.key < q.opts.length)) err = 'belum ada jawaban benar yang dipilih';
+          else if (q.opts.some((o) => !o.trim())) err = (q.t === 'kat' ? 'ada pernyataan yang kosong (hapus yang tidak dipakai)' : 'ada opsi jawaban yang kosong (hapus opsi yang tidak dipakai)');
+          else if (q.t === 'kat' && !(q.vals.length === q.opts.length && q.vals.every((v) => v === 0 || v === 1))) err = 'ada pernyataan yang belum diberi kunci Benar atau Salah';
+          else if (q.t === 'kat' ? false : (q.t === 'pgk' ? !q.keys.length : !(q.key >= 0 && q.key < q.opts.length))) err = 'belum ada jawaban benar yang dipilih';
           if (err) { cur = si; draw(); showToast('Subtes "' + s.name + '", soal ' + (qi + 1) + ': ' + err + '.'); return; }
         }
       }
       if (!totalQ()) { showToast('Isi minimal satu soal.'); return; }
       const pend = []; D.subtests.forEach((s) => s.questions.forEach((q) => { if (q._file) pend.push(q); }));
       const clean = () => D.subtests.map((s) => ({ id: s.id, name: (s.name || '').trim() || 'Subtes', group: s.group, minutes: Number(s.minutes) || 0,
-        questions: s.questions.map((q) => { const o = { t: q.t, q: q.q.trim(), img: q.img || null, opts: q.opts.map((x) => x.trim()), exp: (q.exp || '').trim() }; if (q.t === 'pgk') o.keys = q.keys.slice().sort((a, b) => a - b); else o.key = q.key; return o; }) }));
+        questions: s.questions.map((q) => { const o = { t: q.t, q: q.q.trim(), img: q.img || null, opts: q.opts.map((x) => x.trim()), exp: (q.exp || '').trim() }; if (q.t === 'pgk') o.keys = q.keys.slice().sort((a, b) => a - b); else if (q.t === 'kat') o.vals = q.vals.slice(); else o.key = q.key; return o; }) }));
       if (JSON.stringify(clean()).length + pend.length * 250 > 900000) { showToast('Data TryOut terlalu besar untuk satu dokumen. Kurangi jumlah soal atau pecah menjadi dua TryOut.'); return; }
       busy = true; const sb = box.querySelector('#snxSave'); if (sb) { sb.disabled = true; sb.style.opacity = '.6'; }
       try {
