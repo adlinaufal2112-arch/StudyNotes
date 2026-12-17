@@ -11831,6 +11831,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 .snp-box.full .snp-qt{font-size:17px!important;line-height:1.7!important}
 .snp-box.full .snp-opt{font-size:15px;line-height:1.55;padding:14px 16px}
 .snp-opt b{color:#e9cf86;margin-right:6px}
+.snp-oimg{display:block;max-width:100%;max-height:200px;margin-top:8px;border-radius:10px;background:#fff;object-fit:contain}
+.snp-oimgs{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}.snp-oimgw{font-size:12px;color:#e9cf86}.snp-oimgw .snp-oimg{max-height:120px}
 .snp-box.full .snp-nav button{width:38px;height:38px;font-size:13px}
 .snp-box.full .snp-ft{position:sticky;bottom:0;z-index:5;background:#0c1d15;padding:12px 0 calc(12px + env(safe-area-inset-bottom));margin-top:20px;border-top:1px solid rgba(201,162,75,.18);display:flex;gap:10px;justify-content:space-between}
 .snp-box.full .snp-ft .snp-btn{flex:1;min-height:48px;font-size:14px;white-space:normal;line-height:1.25}
@@ -11854,6 +11856,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 @media (max-width:560px){.snx-grid{grid-template-columns:1fr}}
 .snx-row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.snx-row .snp-f{flex:1;min-width:150px}
 .snx-q{margin-top:14px;padding:14px;border:1px solid #e2e8f0;border-radius:16px;background:#f8fafc}
+.snx-opt.wr{flex-wrap:wrap}
 .snx-opt{display:flex;align-items:center;gap:8px;margin-top:8px}.snx-opt>input[type=radio],.snx-opt>input[type=checkbox]{width:20px;height:20px;flex:0 0 auto}
 .snx-btn{display:inline-flex;align-items:center;justify-content:center;padding:8px 14px;border-radius:12px;font:700 12px "Plus Jakarta Sans",Inter,sans-serif;cursor:pointer;border:1px solid #cbd5e1;background:#fff;color:#0f172a}
 .snx-btn.pri{background:#15803d;border-color:#15803d;color:#fff}.snx-btn.del{background:#ffe4e6;border-color:#fecdd3;color:#be123c}.snx-btn:disabled{cursor:wait}
@@ -12147,8 +12150,12 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   const isOk = (q, a) => (q.t === 'pgk' ? sameSet(a, q.keys) : (q.t === 'kat' ? (Array.isArray(a) && a.length === (q.vals || []).length && a.every((v, i) => v === q.vals[i])) : a === q.key));
   const answered = (q, a) => (q.t === 'pgk' ? Array.isArray(a) && a.length > 0 : (q.t === 'kat' ? Array.isArray(a) && a.length > 0 && a.every((v) => v >= 0) : a >= 0));
   const katTxt = (vals) => vals.map((v, i) => (i + 1) + '. ' + (v < 0 ? 'kosong' : (v === 1 ? 'Benar' : 'Salah'))).join('; ');
-  const ansTxt = (q, a) => (q.t === 'kat' ? katTxt(a) : q.t === 'pgk' ? (a && a.length ? a.slice().sort().map(L).join(', ') : 'kosong') : (a < 0 ? 'kosong' : L(a) + '. ' + q.opts[a]));
-  const keyTxt = (q) => (q.t === 'kat' ? katTxt(q.vals) : q.t === 'pgk' ? (q.keys || []).map((k) => L(k) + '. ' + q.opts[k]).join('; ') : L(q.key) + '. ' + q.opts[q.key]);
+  const ansTxt = (q, a) => (q.t === 'kat' ? katTxt(a) : q.t === 'pgk' ? (a && a.length ? a.slice().sort().map(L).join(', ') : 'kosong') : (a < 0 ? 'kosong' : L(a) + '. ' + (q.opts[a] || '(gambar)')));
+  const keyTxt = (q) => (q.t === 'kat' ? katTxt(q.vals) : q.t === 'pgk' ? (q.keys || []).map((k) => L(k) + '. ' + (q.opts[k] || '(gambar)')).join('; ') : L(q.key) + '. ' + (q.opts[q.key] || '(gambar)'));
+  // Gambar pada opsi jawaban: q.optImgs[k] = berkas gambar opsi ke-k (atau null).
+  const optImg = (q, k) => (q.optImgs && q.optImgs[k] ? '<img class="snp-oimg" alt="Gambar jawaban ' + L(k) + '" data-fm="' + fmRef(q.optImgs[k]) + '">' : '');
+  const optPick = (q, a) => { const ix = Array.isArray(a) ? a : (typeof a === 'number' && a >= 0 ? [a] : []); if (q.t === 'kat') return ''; const h = ix.filter((k) => q.optImgs && q.optImgs[k]).map((k) => '<span class="snp-oimgw"><b>' + L(k) + '.</b>' + optImg(q, k) + '</span>').join(''); return h ? '<div class="snp-oimgs">' + h + '</div>' : ''; };
+  const keyVal = (q) => (q.t === 'pgk' ? q.keys : q.key);
   const imgTag = (q) => (q.img ? '<img class="snp-qimg" alt="Gambar soal" data-fm="' + fmRef(q.img) + '">' : '');
   // Teks soal dengan gambar di posisi penanda [[gambar:N]] (N = urutan gambar di q.imgs).
   // Soal lama (q.img tunggal) tetap tampil seperti dulu: gambar di bawah teks.
@@ -12228,8 +12235,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       box.innerHTML = '<h3 class="snp-serif" style="font-size:30px;color:#f6f0dc">Skor kamu ' + sc + '</h3><p class="snp-sub">' + esc(cfg.title) + ': ' + ok + ' benar dari ' + qs.length + ' soal.</p>' +
         '<div style="margin-top:14px">' + qs.map((q, k) => { const good = isOk(q, st.a[k]);
           return '<div style="padding:12px 0;border-top:1px solid rgba(201,162,75,.18)"><p style="font-size:13.5px;color:#f6f0dc;white-space:pre-wrap"><b>' + (k + 1) + '.</b> ' + qBody(q) + '</p>' +
-            '<p style="font-size:12.5px;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + esc(ansTxt(q, st.a[k])) + '</p>' +
-            (good ? '' : '<p style="font-size:12.5px;color:#4ade80">Kunci: ' + esc(keyTxt(q)) + '</p>') +
+            '<p style="font-size:12.5px;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + esc(ansTxt(q, st.a[k])) + '</p>' + optPick(q, st.a[k]) +
+            (good ? '' : '<p style="font-size:12.5px;color:#4ade80">Kunci: ' + esc(keyTxt(q)) + '</p>' + optPick(q, keyVal(q))) +
             (q.exp ? '<p style="font-size:12.5px;color:#a7b3a3;margin-top:4px">Pembahasan: ' + esc(q.exp) + '</p>' : '') + '</div>'; }).join('') + '</div>' +
         '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="snp-btn" id="snpDone">Selesai</button></div>';
       hydrate(box);
@@ -12246,7 +12253,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         '<p style="margin-top:16px;font-size:13px;color:#a7b3a3">Soal ' + (st.i + 1) + ' dari ' + qs.length + (pgk ? ' · Pilih semua jawaban yang benar' : '') + (kat ? ' · Tentukan Benar atau Salah untuk setiap pernyataan' : '') + '</p>' +
         '<p class="snp-qt" style="font-size:16px;line-height:1.65;margin-top:4px;white-space:pre-wrap">' + qBody(q) + '</p>' +
         (kat ? q.opts.map((o, k) => '<div class="snp-kat"><p><b>' + (k + 1) + '.</b> ' + esc(o) + '</p><div class="snp-kb"><button class="snp-opt ' + (picked[k] === 1 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="1" aria-pressed="' + (picked[k] === 1) + '">Benar</button><button class="snp-opt ' + (picked[k] === 0 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="0" aria-pressed="' + (picked[k] === 0) + '">Salah</button></div></div>').join('') : q.opts.map((o, k) => { const on = pgk ? picked.includes(k) : k === picked;
-          return '<button class="snp-opt ' + (reveal ? (k === q.key ? 'ok' : (k === picked ? 'bad' : '')) : (on ? 'sel' : '')) + '" data-k="' + k + '" aria-pressed="' + on + '"><b>' + L(k) + '.</b> ' + esc(o) + '</button>'; }).join('')) +
+          return '<button class="snp-opt ' + (reveal ? (k === q.key ? 'ok' : (k === picked ? 'bad' : '')) : (on ? 'sel' : '')) + '" data-k="' + k + '" aria-pressed="' + on + '"><b>' + L(k) + '.</b> ' + esc(o) + optImg(q, k) + '</button>'; }).join('')) +
         (reveal && q.exp ? '<p style="margin-top:12px;font-size:13px;color:#cdd6c9;line-height:1.6"><b>Pembahasan:</b> ' + esc(q.exp) + '</p>' : '') +
         (tryout ? '<div class="snp-nav">' + qs.map((qq, k) => '<button class="' + (answered(qq, st.a[k]) ? 'done ' : '') + (k === st.i ? 'cur' : '') + '" data-n="' + k + '">' + (k + 1) + '</button>').join('') + '</div>' : '') +
         '<div class="snp-ft" style="display:flex;justify-content:space-between;gap:8px;margin-top:16px"><button class="snp-btn ghost" id="snpP"' + (st.i === 0 ? ' disabled' : '') + '>Sebelumnya</button>' +
@@ -12321,8 +12328,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   function reviewList(qs, ans) {
     return qs.map((q, k) => { const a = ans && ans[k] != null ? ans[k] : (q.t === 'pgk' ? [] : (q.t === 'kat' ? q.opts.map(() => -1) : -1)); const good = isOk(q, a);
       return '<div style="padding:12px 0;border-top:1px solid rgba(201,162,75,.18)"><p style="font-size:13.5px;color:#f6f0dc;white-space:pre-wrap"><b>' + (k + 1) + '.</b> ' + qBody(q) + '</p>' +
-        '<p style="font-size:12.5px;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + esc(ansTxt(q, a)) + '</p>' +
-        (good ? '' : '<p style="font-size:12.5px;color:#4ade80">Kunci: ' + esc(keyTxt(q)) + '</p>') +
+        '<p style="font-size:12.5px;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + esc(ansTxt(q, a)) + '</p>' + optPick(q, a) +
+        (good ? '' : '<p style="font-size:12.5px;color:#4ade80">Kunci: ' + esc(keyTxt(q)) + '</p>' + optPick(q, keyVal(q))) +
         (q.exp ? '<p style="font-size:12.5px;color:#a7b3a3;margin-top:4px">Pembahasan: ' + esc(q.exp) + '</p>' : '') + '</div>'; }).join('');
   }
   async function openTryoutDL(it) {
@@ -12633,7 +12640,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (cat === 'TKA') return TKA_WAJIB.map((x) => mk('Wajib', x[0], x[1])).concat(TKA_PILIHAN.map((x) => mk('Pilihan', x, 60)));
     return UTBK_SUB.map((x) => mk(x[0], x[1], x[2]));
   }
-  const blankQ = () => ({ t: 'pg', q: '', img: null, imgs: [], opts: ['', '', '', '', ''], key: -1, keys: [], vals: [], exp: '' });
+  const blankQ = () => ({ t: 'pg', q: '', img: null, imgs: [], oimgs: [null, null, null, null, null], opts: ['', '', '', '', ''], key: -1, keys: [], vals: [], exp: '' });
   const mkey = (m) => (m && (m.path || m.fileId)) || '';
 
   function tryoutEditor(old, cat0, jn0) {
@@ -12643,11 +12650,16 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     D.subtests.forEach((s) => { s.questions = s.questions || []; s.questions.forEach((q) => {
       // Normalisasi: q.imgs = [{ref,_file,_prev}]; gambar lama (q.img) dipindah ke akhir teks soal.
       q.imgs = (Array.isArray(q.imgs) ? q.imgs : []).map((r) => ({ ref: r }));
+      q.oimgs = (Array.isArray(q.optImgs) ? q.optImgs : []).map((r) => (r ? { ref: r } : null)); q.oimgs.length = (q.opts || []).length; for (let z = 0; z < q.oimgs.length; z++) if (!q.oimgs[z]) q.oimgs[z] = null;
       if (q.img) { q.imgs.push({ ref: q.img }); q.q = (q.q || '') + ((q.q || '') ? '\n' : '') + '[[gambar:' + q.imgs.length + ']]'; q.img = null; }
     }); });
     let cur = 0, busy = false;
     const el = overlay('', 'wide light'); el.lock = true; const box = el.firstChild;
-    el.onclose = () => D.subtests.forEach((s) => s.questions.forEach((q) => (q.imgs || []).forEach((e) => { if (e._prev) URL.revokeObjectURL(e._prev); })));
+    const allImgs = (q) => (q.imgs || []).concat((q.oimgs || []).filter(Boolean));
+    el.onclose = () => D.subtests.forEach((s) => s.questions.forEach((q) => allImgs(q).forEach((e) => { if (e._prev) URL.revokeObjectURL(e._prev); })));
+    const oimgHtml = (q, i, k) => { const e = q.oimgs && q.oimgs[k];
+      return '<label class="snx-btn" title="Tambah atau ganti gambar jawaban" style="cursor:pointer">' + (e ? 'Ganti gambar' : '+ Gambar') + '<input type="file" accept="image/jpeg,image/png,image/webp" data-f="oimg" data-i="' + i + '" data-k="' + k + '" style="display:none"></label>' +
+        (e ? '<div style="flex-basis:100%;margin-left:46px;display:flex;gap:8px;align-items:flex-end">' + (e._prev ? '<img class="snx-img" style="max-height:110px" src="' + e._prev + '" alt="Gambar jawaban">' : '<img class="snx-img" style="max-height:110px" alt="Gambar jawaban" data-fm="' + fmRef(e.ref) + '">') + '<button type="button" class="snx-btn del" data-act="rmoimg" data-i="' + i + '" data-k="' + k + '">Hapus gambar</button></div>' : ''); };
     const edImg = (e) => (e._prev ? '<img class="snx-img snx-in" src="' + e._prev + '" alt="Gambar">' : '<img class="snx-img snx-in" alt="Gambar" data-fm="' + fmRef(e.ref) + '">');
     const hasPrev = (q) => !!((q.imgs && q.imgs.length) || /\*\*\S|__\S|^\[\[(tengah|kanan|rata)\]\]/m.test(q.q || ''));
     const prevHtml = (q) => (hasPrev(q) ? qBodyWith(q.q, q.imgs || [], edImg) : '');
@@ -12694,9 +12706,9 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         (kat ? q.opts.map((o, k) => '<div class="snx-opt" style="flex-wrap:wrap"><b style="width:18px">' + (k + 1) + '</b><input type="text" data-f="opt" data-i="' + i + '" data-k="' + k + '" value="' + esc(o) + '" placeholder="Pernyataan ' + (k + 1) + '" style="' + inp + ';flex:1;min-width:180px">' +
           '<label style="font-size:13px;display:flex;gap:4px;align-items:center"><input type="radio" name="v' + i + '_' + k + '" data-f="val" data-i="' + i + '" data-k="' + k + '" value="1"' + (q.vals[k] === 1 ? ' checked' : '') + '> Benar</label>' +
           '<label style="font-size:13px;display:flex;gap:4px;align-items:center"><input type="radio" name="v' + i + '_' + k + '" data-f="val" data-i="' + i + '" data-k="' + k + '" value="0"' + (q.vals[k] === 0 ? ' checked' : '') + '> Salah</label>' +
-          (q.opts.length > 2 ? '<button type="button" class="snx-btn" data-act="delopt" data-i="' + i + '" data-k="' + k + '" aria-label="Hapus pernyataan ' + (k + 1) + '">×</button>' : '') + '</div>').join('') : q.opts.map((o, k) => '<div class="snx-opt"><input type="' + (pgk ? 'checkbox' : 'radio') + '" name="k' + i + '" data-f="' + (pgk ? 'keys' : 'key') + '" data-i="' + i + '" data-k="' + k + '"' + ((pgk ? q.keys.includes(k) : q.key === k) ? ' checked' : '') + ' aria-label="Jawaban benar ' + L(k) + '"><b style="width:18px">' + L(k) + '</b>' +
+          (q.opts.length > 2 ? '<button type="button" class="snx-btn" data-act="delopt" data-i="' + i + '" data-k="' + k + '" aria-label="Hapus pernyataan ' + (k + 1) + '">×</button>' : '') + '</div>').join('') : q.opts.map((o, k) => '<div class="snx-opt wr"><input type="' + (pgk ? 'checkbox' : 'radio') + '" name="k' + i + '" data-f="' + (pgk ? 'keys' : 'key') + '" data-i="' + i + '" data-k="' + k + '"' + ((pgk ? q.keys.includes(k) : q.key === k) ? ' checked' : '') + ' aria-label="Jawaban benar ' + L(k) + '"><b style="width:18px">' + L(k) + '</b>' +
           '<input type="text" data-f="opt" data-i="' + i + '" data-k="' + k + '" value="' + esc(o) + '" placeholder="Opsi ' + L(k) + '" style="' + inp + '">' +
-          (q.opts.length > 2 ? '<button type="button" class="snx-btn" data-act="delopt" data-i="' + i + '" data-k="' + k + '" aria-label="Hapus opsi ' + L(k) + '">×</button>' : '') + '</div>').join('')) +
+          (q.opts.length > 2 ? '<button type="button" class="snx-btn" data-act="delopt" data-i="' + i + '" data-k="' + k + '" aria-label="Hapus opsi ' + L(k) + '">×</button>' : '') + oimgHtml(q, i, k) + '</div>').join('')) +
         (q.opts.length < (kat ? 8 : 5) ? '<button type="button" class="snx-btn" style="margin-top:8px" data-act="addopt" data-i="' + i + '">' + (kat ? '+ Pernyataan' : '+ Opsi') + '</button>' : '') +
         '<textarea data-f="exp" data-i="' + i + '" rows="2" placeholder="Pembahasan (opsional)" style="' + inp + ';margin-top:10px">' + esc(q.exp || '') + '</textarea></div>';
     }
@@ -12753,8 +12765,16 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         else { q.key = -1; q.keys = []; }
         if (from === 'kat') q.opts = q.opts.slice(0, 5);
         while (q.opts.length < (to === 'kat' ? 2 : 5)) q.opts.push('');
+        q.oimgs.forEach((e0) => { if (to === 'kat' && e0 && e0._prev) URL.revokeObjectURL(e0._prev); });
+        if (to === 'kat') q.oimgs = q.opts.map(() => null);
+        q.oimgs.length = q.opts.length; for (let z = 0; z < q.oimgs.length; z++) if (!q.oimgs[z]) q.oimgs[z] = null;
         q.vals = to === 'kat' ? q.opts.map(() => -1) : [];
         q.t = to; draw();
+      }
+      else if (f === 'oimg') {
+        const file = t.files[0]; if (!file) return; const k = +t.dataset.k;
+        try { const b = await shrinkImage(file); const old0 = q.oimgs[k]; if (old0 && old0._prev) URL.revokeObjectURL(old0._prev); q.oimgs[k] = { ref: null, _file: b, _prev: URL.createObjectURL(b) }; draw(); }
+        catch (err) { showToast(err.message); }
       }
       else if (f === 'val') { q.vals[+t.dataset.k] = +t.value; }
       else if (f === 'key') { q.key = +t.dataset.k; }
@@ -12778,10 +12798,11 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       if (a === 'cancel') { if (!busy && (!totalQ() && !D.title || confirm('Tutup editor? Perubahan yang belum disimpan akan hilang.'))) el.close(); }
       else if (a === 'fmtb' || a === 'fmti') fmtApply(i, a === 'fmtb' ? 'b' : 'i');
       else if (a === 'all' || a === 'alc' || a === 'alr' || a === 'alj') fmtApply(i, a);
+      else if (a === 'rmoimg') { const q = s.questions[i], k = +b.dataset.k, e0 = q.oimgs[k]; if (e0 && e0._prev) URL.revokeObjectURL(e0._prev); q.oimgs[k] = null; draw(); }
       else if (a === 'addq') { s.questions.push(blankQ()); draw(); const cs = box.querySelectorAll('.snx-q'); if (cs.length) cs[cs.length - 1].scrollIntoView({ block: 'center' }); }
-      else if (a === 'delq') { if (confirm('Hapus soal ini?')) { const q = s.questions[i]; (q.imgs || []).forEach((e0) => { if (e0._prev) URL.revokeObjectURL(e0._prev); }); s.questions.splice(i, 1); draw(); } }
-      else if (a === 'addopt') { const q = s.questions[i]; if (q.opts.length < (q.t === 'kat' ? 8 : 5)) { q.opts.push(''); if (q.t === 'kat') q.vals.push(-1); draw(); } }
-      else if (a === 'delopt') { const q = s.questions[i], k = +b.dataset.k; q.opts.splice(k, 1); if (q.t === 'kat') q.vals.splice(k, 1); if (q.key === k) q.key = -1; else if (q.key > k) q.key--; q.keys = q.keys.filter((x) => x !== k).map((x) => (x > k ? x - 1 : x)); draw(); }
+      else if (a === 'delq') { if (confirm('Hapus soal ini?')) { const q = s.questions[i]; allImgs(q).forEach((e0) => { if (e0._prev) URL.revokeObjectURL(e0._prev); }); s.questions.splice(i, 1); draw(); } }
+      else if (a === 'addopt') { const q = s.questions[i]; if (q.opts.length < (q.t === 'kat' ? 8 : 5)) { q.opts.push(''); q.oimgs.push(null); if (q.t === 'kat') q.vals.push(-1); draw(); } }
+      else if (a === 'delopt') { const q = s.questions[i], k = +b.dataset.k; q.opts.splice(k, 1); { const e0 = q.oimgs.splice(k, 1)[0]; if (e0 && e0._prev) URL.revokeObjectURL(e0._prev); } if (q.t === 'kat') q.vals.splice(k, 1); if (q.key === k) q.key = -1; else if (q.key > k) q.key--; q.keys = q.keys.filter((x) => x !== k).map((x) => (x > k ? x - 1 : x)); draw(); }
       else if (a === 'rmimg') {
         const q = s.questions[i], k = +b.dataset.k; const e0 = q.imgs[k]; if (!e0) return; if (e0._prev) URL.revokeObjectURL(e0._prev);
         q.imgs.splice(k, 1);
@@ -12803,7 +12824,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         for (let qi = 0; qi < s.questions.length; qi++) {
           const q = s.questions[qi]; let err = '';
           if (!q.q.trim()) err = 'isi soal masih kosong';
-          else if (q.opts.some((o) => !o.trim())) err = (q.t === 'kat' ? 'ada pernyataan yang kosong (hapus yang tidak dipakai)' : 'ada opsi jawaban yang kosong (hapus opsi yang tidak dipakai)');
+          else if (q.opts.some((o, k) => !o.trim() && !(q.t !== 'kat' && q.oimgs[k]))) err = (q.t === 'kat' ? 'ada pernyataan yang kosong (hapus yang tidak dipakai)' : 'ada opsi jawaban yang kosong (isi teks atau gambar, atau hapus opsi yang tidak dipakai)');
           else if (q.t === 'kat' && !(q.vals.length === q.opts.length && q.vals.every((v) => v === 0 || v === 1))) err = 'ada pernyataan yang belum diberi kunci Benar atau Salah';
           else if (q.t === 'kat' ? false : (q.t === 'pgk' ? !q.keys.length : !(q.key >= 0 && q.key < q.opts.length))) err = 'belum ada jawaban benar yang dipilih';
           if (err) { cur = si; draw(); showToast('Subtes "' + s.name + '", soal ' + (qi + 1) + ': ' + err + '.'); return; }
@@ -12818,9 +12839,10 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         q.q = (q.q || '').replace(/\[\[gambar:(\d+)\]\]/g, (m0, d) => (map[+d] ? '[[gambar:' + map[+d] + ']]' : ''));
         q.imgs = used.map((n) => q.imgs[n - 1]);
       }));
-      const pend = []; D.subtests.forEach((s) => s.questions.forEach((q) => q.imgs.forEach((e0) => { if (e0._file) pend.push(e0); })));
+      D.subtests.forEach((s) => s.questions.forEach((q) => { if (q.t === 'kat') q.oimgs = q.opts.map(() => null); }));
+      const pend = []; D.subtests.forEach((s) => s.questions.forEach((q) => allImgs(q).forEach((e0) => { if (e0._file) pend.push(e0); })));
       const clean = () => D.subtests.map((s) => ({ id: s.id, name: (s.name || '').trim() || 'Subtes', group: s.group, minutes: Number(s.minutes) || 0,
-        questions: s.questions.map((q) => { const o = { t: q.t, q: q.q.trim(), img: null, imgs: (q.imgs || []).map((e0) => e0.ref).filter(Boolean), opts: q.opts.map((x) => x.trim()), exp: (q.exp || '').trim() }; if (q.t === 'pgk') o.keys = q.keys.slice().sort((a, b) => a - b); else if (q.t === 'kat') o.vals = q.vals.slice(); else o.key = q.key; return o; }) }));
+        questions: s.questions.map((q) => { const o = { t: q.t, q: q.q.trim(), img: null, imgs: (q.imgs || []).map((e0) => e0.ref).filter(Boolean), opts: q.opts.map((x) => x.trim()), optImgs: (q.t !== 'kat' && q.oimgs.some((e0) => e0 && e0.ref)) ? q.oimgs.map((e0) => (e0 && e0.ref) || null) : [], exp: (q.exp || '').trim() }; if (q.t === 'pgk') o.keys = q.keys.slice().sort((a, b) => a - b); else if (q.t === 'kat') o.vals = q.vals.slice(); else o.key = q.key; return o; }) }));
       if (JSON.stringify(clean()).length + pend.length * 250 > 900000) { showToast('Data TryOut terlalu besar untuk satu dokumen. Kurangi jumlah soal atau pecah menjadi dua TryOut.'); return; }
       busy = true; const sb = box.querySelector('#snxSave'); if (sb) { sb.disabled = true; sb.style.opacity = '.6'; }
       try {
@@ -12833,8 +12855,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         upsert(window.PREMIUM_ITEMS, doc);
         const saved = await push('sn_premium_items', doc.id, doc);
         if (saved === false) throw new Error('Gagal menyimpan ke cloud (cek koneksi atau Firestore Rules).');
-        const keep = new Set(); subtests.forEach((s) => s.questions.forEach((q) => { (q.imgs || []).forEach((r) => keep.add(mkey(r))); }));
-        if (old) (old.subtests || []).forEach((s) => (s.questions || []).forEach((q) => { [q.img].concat(q.imgs || []).forEach((r) => { if (r && !keep.has(mkey(r))) dropFile(r); }); }));
+        const keep = new Set(); subtests.forEach((s) => s.questions.forEach((q) => { (q.imgs || []).concat((q.optImgs || []).filter(Boolean)).forEach((r) => keep.add(mkey(r))); }));
+        if (old) (old.subtests || []).forEach((s) => (s.questions || []).forEach((q) => { [q.img].concat(q.imgs || [], q.optImgs || []).forEach((r) => { if (r && !keep.has(mkey(r))) dropFile(r); }); }));
         refresh(); showToast('TryOut disimpan.'); el.close();
       } catch (err) {
         busy = false; const b2 = box.querySelector('#snxSave'); if (b2) { b2.disabled = false; b2.style.opacity = '1'; }
@@ -12848,7 +12870,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const it = (window.PREMIUM_ITEMS || []).find((x) => x.id === id); if (!it) return;
     if (!confirm('Hapus "' + it.title + '" beserta berkasnya? Tindakan ini tidak bisa dibatalkan.')) return;
     if (it.file) dropFile(it.file);
-    (it.subtests || []).forEach((s) => (s.questions || []).forEach((q) => { [q.img].concat(q.imgs || []).forEach((r) => { if (r) dropFile(r); }); }));
+    (it.subtests || []).forEach((s) => (s.questions || []).forEach((q) => { [q.img].concat(q.imgs || [], q.optImgs || []).forEach((r) => { if (r) dropFile(r); }); }));
     const d = Object.assign({}, it, { deleted: true, subtests: [], questions: [], file: null });
     upsert(window.PREMIUM_ITEMS, d); push('sn_premium_items', d.id, d); refresh(); showToast('Konten dihapus.');
   }
