@@ -11845,6 +11845,18 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 .snp-ov{position:fixed;inset:0;z-index:1000;background:rgba(3,10,7,.86);display:flex;align-items:center;justify-content:center;padding:12px}
 .snp-box{width:100%;max-width:640px;max-height:94vh;max-height:94dvh;overflow:auto;border-radius:24px;padding:20px;background:#0c1d15;color:#e9e4d2;border:1px solid rgba(201,162,75,.3);font-family:Inter,sans-serif}
 .snp-box.wide{max-width:860px}.snp-box.light{background:#fff;color:#0f172a;border-color:#e2e8f0}
+/* Daftar mata pelajaran TryOut: kartu per kelompok, ikon, garis pemisah */
+.snp-sec{margin-top:16px;padding:6px 18px 4px;border-radius:18px;background:rgba(255,255,255,.035);border:1px solid rgba(201,162,75,.18)}
+.snp-sech{display:flex;align-items:center;gap:10px;margin:0;padding:14px 0 6px;font:800 14px "Plus Jakarta Sans",Inter,sans-serif;color:#b8c7dc}
+.snp-info{flex:0 0 auto;width:22px;height:22px;border-radius:50%;border:0;background:#7ea6e8;color:#0c1d15;font:800 13px Georgia,serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.snp-row{position:relative;display:flex;align-items:center;gap:14px;padding:14px 0}
+.snp-row:not(:last-child)::after{content:"";position:absolute;left:58px;right:0;bottom:0;height:1px;background:rgba(201,162,75,.16)}
+.snp-ico{flex:0 0 44px;width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px}
+.snp-rn{flex:1;min-width:0}.snp-rn b{display:block;font:700 15px/1.3 Inter,sans-serif;color:#f1ead6}.snp-rn small{display:block;margin-top:3px;font-size:12px;line-height:1.4;color:#a7b3a3}
+.snp-rr{flex:0 0 auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.snp-sm{padding:8px 14px!important;font-size:12px!important}
+.snp-score{font:800 22px "Plus Jakarta Sans",Inter,sans-serif;color:#e9cf86}
+@media (max-width:520px){.snp-sec{padding:4px 14px 2px}.snp-row{gap:10px}.snp-row:not(:last-child)::after{left:54px}.snp-ico{flex-basis:40px;width:40px;height:40px;font-size:20px}.snp-rr{flex-direction:column;align-items:flex-end;gap:6px}.snp-score{font-size:19px}}
 /* Mode ujian layar penuh (harus setelah .wide supaya max-width tidak kalah) */
 .snp-ov.full{padding:0;align-items:stretch;justify-content:stretch;background:#0c1d15}
 .snp-box.full{box-sizing:border-box;width:100%;max-width:none;height:100%;max-height:none;border:0;border-radius:0;padding:0 16px;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
@@ -12350,6 +12362,22 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   }
 
   /* ---------- TryOut: pilih subtes ---------- */
+  /* ---------- Daftar mapel TryOut: kartu per kelompok (Wajib / Pilihan / UTBK) ---------- */
+  const SUBJ_ICON = [[/indonesia/i, '📖'], [/inggris|english/i, '💬'], [/matemati|kuantitatif|numerik/i, '📐'], [/fisika/i, '⚛️'], [/kimia/i, '🧪'], [/biologi/i, '🧬'], [/ekonomi/i, '💹'], [/geografi/i, '🌏'], [/sosiologi/i, '👥'], [/sejarah/i, '🏛️'], [/antropologi/i, '🗿'], [/informatika|komputer/i, '💻'], [/pkn|pancasila|kewarganegaraan/i, '⚖️'], [/penalaran|logika/i, '🧠'], [/pemahaman|bacaan|literasi/i, '📚']];
+  const ICO_BG = ['rgba(126,166,232,.22)', 'rgba(167,139,250,.22)', 'rgba(74,222,128,.18)', 'rgba(251,191,36,.2)', 'rgba(251,113,133,.18)', 'rgba(34,211,238,.2)'];
+  function subjIcon(name, n) { const m = SUBJ_ICON.find((x) => x[0].test(name || '')); return '<span class="snp-ico" style="background:' + ICO_BG[n % ICO_BG.length] + '" aria-hidden="true">' + (m ? m[1] : '📝') + '</span>'; }
+  const GROUP_INFO = { Wajib: 'Mata pelajaran wajib diikuti semua peserta.', Pilihan: 'Mata pelajaran pilihan: kerjakan sesuai rencana studimu. Tiap subtes punya timer sendiri.' };
+  // rowFn(subtes) mengembalikan { sub: teks keterangan, right: html bagian kanan }
+  function subjectSections(groups, rowFn, withScore) {
+    let n = 0;
+    return groups.map((g) => {
+      const nm = /^(wajib|pilihan)$/i.test(g.n) ? 'Mata Pelajaran ' + g.n : g.n;
+      const info = GROUP_INFO[g.n] || (withScore ? 'Nilai dihitung otomatis dengan metode IRT, skala 200 sampai 800.' : 'Tiap subtes punya timer sendiri dan bisa dikerjakan terpisah.');
+      return '<section class="snp-sec"><h4 class="snp-sech"><span>' + (withScore ? 'Nilai ' : '') + esc(nm) + (withScore ? ' dan Pembahasan' : '') + '</span><button type="button" class="snp-info" data-info="' + esc(info) + '" aria-label="Info">i</button></h4>' +
+        g.l.map((s) => { const r = rowFn(s); return '<div class="snp-row">' + subjIcon(s.name, n++) + '<div class="snp-rn"><b>' + esc(s.name) + '</b><small>' + r.sub + '</small></div><div class="snp-rr">' + r.right + '</div></div>'; }).join('') + '</section>';
+    }).join('');
+  }
+  const bindInfo = (bx) => bx.querySelectorAll('[data-info]').forEach((b) => { b.onclick = () => showToast(b.dataset.info); });
   function openTryout(it) {
     if (isLocked(it)) { showToast('TryOut ini terkunci. Dibuka otomatis pada ' + fmtDT(tryOpen(it)) + '.'); return; }
     if (tryDL(it)) return openTryoutDL(it);
@@ -12364,10 +12392,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         '<h3 style="font:800 17px/1.35 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc;margin-top:8px">' + esc(it.title) + '</h3>' +
         '<p class="snp-sub" style="margin-top:4px">' + done + ' dari ' + subs.length + ' subtes sudah dikerjakan. Tiap subtes punya timer sendiri. Keluar dari web atau membuka tab baru akan mengulang subtes dari awal, waktu tetap berjalan.' + (it.category === 'TKA' ? ' Kerjakan 3 mapel wajib dan 2 mapel pilihan sesuai rencanamu.' : '') + '</p></div>' +
         '<button id="snpX" aria-label="Tutup" style="background:none;border:0;color:#a7b3a3;font-size:24px;cursor:pointer;align-self:flex-start">×</button></div>' +
-        groups.map((g) => '<h4 class="snp-h2" style="font-size:14px;margin-top:20px">' + esc(g.n) + '</h4>' + g.l.map((s) => { const b = bestScore(it.id + ':' + s.id);
-          return '<div class="snp-card" style="margin-top:8px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px"><div style="min-width:0"><h3>' + esc(s.name) + '</h3><p style="-webkit-line-clamp:2">' + s.questions.length + ' soal, ' + s.minutes + ' menit' + (b != null ? ', skor terbaik ' + b : '') + '</p></div>' +
-            '<button class="snp-btn" style="padding:8px 14px;font-size:12px;flex:0 0 auto" data-s="' + esc(s.id) + '">' + (b != null ? 'Ulangi' : 'Mulai') + '</button></div>'; }).join('')).join('');
-      box.querySelector('#snpX').onclick = () => el.close();
+        subjectSections(groups, (s) => { const b = bestScore(it.id + ':' + s.id); return { sub: s.questions.length + ' soal · ' + s.minutes + ' menit' + (b != null ? ' · skor terbaik ' + b : ''), right: '<button class="snp-btn snp-sm" data-s="' + esc(s.id) + '">' + (b != null ? 'Ulangi' : 'Mulai') + '</button>' }; }, false);
+      box.querySelector('#snpX').onclick = () => el.close(); bindInfo(box);
       box.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => {
         const s = subs.find((x) => x.id === b.dataset.s); if (!s) return;
         runQuiz({ key: it.id + ':' + s.id, title: it.title + ' · ' + s.name, qs: s.questions, minutes: s.minutes, tryout: true, onClose: () => { render(); renderGrid(); } });
@@ -12409,11 +12435,10 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       box.innerHTML = head('<p class="snp-sub" style="margin-top:4px">Ditutup ' + esc(fmtDT(dl)) + '. Nilai dihitung otomatis dengan metode IRT, skala 200 sampai 800.</p>') +
         (avg != null ? '<div style="margin-top:14px"><span class="snp-sub">Rata-rata skor UTBK dari ' + got.length + ' subtes yang kamu kerjakan</span><div class="snp-serif" style="font-size:44px;color:#e9cf86;line-height:1.1">' + avg + '</div></div>' : '') +
         (got.length ? '' : '<p class="snp-sub" style="margin-top:14px">Kamu tidak mengirim jawaban untuk TryOut ini sebelum tenggat.</p>') +
-        groups.map((g) => '<h4 class="snp-h2" style="font-size:14px;margin-top:20px">' + esc(g.n) + '</h4>' + g.l.map((s) => { const r = rs[s.id];
-          return '<div class="snp-card" style="margin-top:8px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px"><div style="min-width:0"><h3>' + esc(s.name) + '</h3>' +
-            (r ? '<p style="-webkit-line-clamp:3">Skor <b style="color:#e9cf86">' + r.score + '</b>, ' + r.correct + ' benar dari ' + r.total + ' soal. Peringkat ' + r.rank + ' dari ' + r.participants + ' peserta.' + (r.participants < 10 ? ' Peserta masih sedikit, skor bersifat perkiraan.' : '') + ' Model ' + (MODEL[r.model] || r.model) + '.</p>' : '<p>' + (info.submitted && info.submitted[s.id] ? 'Jawaban terkirim, hasil belum tersedia.' : 'Tidak dikerjakan.') + '</p>') + '</div>' +
-            (r && info.answers && info.answers[s.id] ? '<button class="snp-btn" style="padding:8px 14px;font-size:12px;flex:0 0 auto" data-r="' + esc(s.id) + '">Pembahasan</button>' : '') + '</div>'; }).join('')).join('');
-      bindX();
+        subjectSections(groups, (s) => { const r = rs[s.id]; const sent = info.submitted && info.submitted[s.id];
+          return r ? { sub: r.correct + ' benar dari ' + r.total + ' soal · peringkat ' + r.rank + ' dari ' + r.participants + ' peserta' + (r.participants < 10 ? ' · perkiraan (peserta sedikit)' : ''), right: '<span class="snp-score">' + r.score + '</span>' + (info.answers && info.answers[s.id] ? '<button class="snp-btn snp-sm" data-r="' + esc(s.id) + '">Pembahasan</button>' : '') }
+            : { sub: sent ? 'Jawaban terkirim, hasil belum tersedia.' : 'Tidak dikerjakan.', right: '' }; }, true);
+      bindX(); bindInfo(box);
       box.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
         const s = subs.find((x) => x.id === b.dataset.r); if (!s) return;
         const ov = overlay('', 'wide'); const bx = ov.firstChild;
@@ -12431,10 +12456,9 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       box.innerHTML = head('<p class="snp-sub" style="margin-top:4px">' + done + ' dari ' + subs.length + ' subtes sudah dikirim. Tiap subtes punya timer sendiri dan hanya bisa dikirim satu kali.' + (it.category === 'TKA' ? ' Kerjakan 3 mapel wajib dan 2 mapel pilihan sesuai rencanamu.' : '') + '</p>' +
         '<p style="margin-top:8px;font-size:13px;color:#e9cf86">Tenggat: ' + esc(fmtDT(dl)) + ' (sisa <span id="snpLeft"></span>). Setelah tenggat TryOut tertutup otomatis dan nilai keluar otomatis.</p>' +
         '<div style="margin-top:12px;padding:12px 14px;border-radius:14px;border:1px solid rgba(201,162,75,.35);background:rgba(201,162,75,.08);font-size:12.5px;line-height:1.65;color:#cdd6c9"><b style="color:#e9cf86">Penting.</b> TryOut ini bisa dicicil kapan saja, satu subtes per kesempatan, asal tidak melewati tenggat. Saat mengerjakan, tampilan menjadi layar penuh. Keluar dari web atau membuka tab baru akan langsung mengulang subtes itu dari awal dengan jawaban kosong, sedangkan waktu terus berjalan.</div>') +
-        groups.map((g) => '<h4 class="snp-h2" style="font-size:14px;margin-top:20px">' + esc(g.n) + '</h4>' + g.l.map((s) => { const ok = sent[s.id];
-          return '<div class="snp-card" style="margin-top:8px;flex-direction:row;align-items:center;justify-content:space-between;gap:10px"><div style="min-width:0"><h3>' + esc(s.name) + '</h3><p style="-webkit-line-clamp:2">' + s.questions.length + ' soal, ' + s.minutes + ' menit' + (ok ? ', terkirim ' + esc(fmtDT(ok.submittedAt)) : '') + '</p></div>' +
-            (ok ? '<span class="snp-chip" style="flex:0 0 auto">Terkirim</span>' : '<button class="snp-btn" style="padding:8px 14px;font-size:12px;flex:0 0 auto" data-s="' + esc(s.id) + '">Mulai</button>') + '</div>'; }).join('')).join('');
-      bindX();
+        subjectSections(groups, (s) => { const ok = sent[s.id];
+          return { sub: s.questions.length + ' soal · ' + s.minutes + ' menit' + (ok ? ' · terkirim ' + esc(fmtDT(ok.submittedAt)) : ''), right: ok ? '<span class="snp-chip">Terkirim</span>' : '<button class="snp-btn snp-sm" data-s="' + esc(s.id) + '">Mulai</button>' }; }, false);
+      bindX(); bindInfo(box);
       const lf = box.querySelector('#snpLeft');
       const upd = () => { if (nowMs() >= dl) { clearInterval(tick); el.close(); showToast('Tenggat tiba. TryOut ditutup.'); return; } if (lf) lf.textContent = leftTxt(dl - nowMs()); };
       upd(); clearInterval(tick); tick = setInterval(() => { if (!document.body.contains(box)) return clearInterval(tick); if (!box.querySelector('#snpLeft')) return; upd(); }, 20000);
@@ -12693,6 +12717,111 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (cat === 'TKA') return TKA_WAJIB.map((x) => mk('Wajib', x[0], x[1])).concat(TKA_PILIHAN.map((x) => mk('Pilihan', x, 60)));
     return UTBK_SUB.map((x) => mk(x[0], x[1], x[2]));
   }
+  /* ---------- Impor soal dari file TXT ---------- */
+  const TXT_TEMPLATE = [
+    '# Contoh format impor soal. Baris yang diawali tanda # diabaikan.',
+    '# Pisahkan soal dengan baris --- (boleh juga tanpa pemisah, tiap "Soal:" memulai soal baru).',
+    '# Rumus boleh ditulis seperti di editor: $x^2$, **tebal**, __miring__. Gambar ditambahkan manual lewat editor setelah impor.',
+    '',
+    'Soal: Ibu kota Indonesia adalah...',
+    'A. Bandung',
+    'B. Jakarta',
+    'C. Surabaya',
+    'D. Medan',
+    'E. Makassar',
+    'Kunci: B',
+    'Pembahasan: Jakarta adalah ibu kota negara saat ini.',
+    '---',
+    'Tipe: PGK',
+    'Soal: Pilih SEMUA bilangan prima.',
+    'A. 2',
+    'B. 4',
+    'C. 5',
+    'D. 9',
+    'Kunci: A, C',
+    '---',
+    'Tipe: KAT',
+    'Soal: Tentukan periode yang sesuai dengan setiap pernyataan.',
+    'Label: Ancient Egypt | Age of Enlightenment',
+    '1. Egyptians decorated dog collars as works of art.',
+    '2. Wealthy owners used refined collars that displayed the owner name.',
+    'Kunci: 1, 2',
+    '# Kunci KAT: 1 = label pertama, 2 = label kedua (urut sesuai pernyataan). Tanpa baris Label = Benar / Salah.',
+    '---',
+    'Soal: Contoh opsi berbaris (urutan kejadian)',
+    'A. ▪️ Kura-kura iri pada hewan lain',
+    '▪️ Jupiter mengundangnya ke pesta',
+    '▪️ Bebek mengajarnya terbang',
+    'B. ▪️ Jupiter mengundangnya ke pesta',
+    '▪️ Kura-kura iri pada hewan lain',
+    '▪️ Bebek mengajarnya terbang',
+    'Kunci: A',
+    ''
+  ].join('\n');
+  function parseQuestionsTxt(text) {
+    const lines = String(text || '').replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n');
+    const qs = [], errs = []; let cur = null, field = null, no = 0, pend = '';
+    const OPTL = 'ABCDE';
+    const begin = () => { no++; cur = { no, type: pend, q: '', opts: [], numbered: false, keyRaw: '', exp: '', labels: null }; pend = ''; field = 'q'; };
+    const typeOf = (v) => { const x = String(v || '').toLowerCase(); return /kat/.test(x) ? 'kat' : (/kompleks|pgk/.test(x) ? 'pgk' : 'pg'); };
+    function finish() {
+      if (!cur) return; const c = cur; cur = null; field = null;
+      const er = (m) => errs.push('Soal ' + c.no + ': ' + m);
+      const text0 = c.q.trim(); if (!text0) return er('isi soal kosong.');
+      const labelsGiven = !!c.labels;
+      const toks = c.keyRaw.split(/[;,]/).map((x) => x.trim()).filter(Boolean);
+      let t = c.type ? typeOf(c.type) : (labelsGiven || c.numbered ? 'kat' : (toks.length > 1 ? 'pgk' : 'pg'));
+      const o = { t, q: text0, img: null, imgs: [], oimgs: [], opts: c.opts.map((x) => x.replace(/\s+$/, '').replace(/^\s+/, '')), key: -1, keys: [], vals: [], exp: c.exp.trim() };
+      if (o.opts.some((x) => !x)) return er('ada opsi atau pernyataan yang kosong.');
+      if (t === 'kat') {
+        if (o.opts.length < 2 || o.opts.length > 8) return er('soal kategori butuh 2 sampai 8 pernyataan bernomor (1. 2. 3. ...).');
+        const lb = labelsGiven ? c.labels : ['Benar', 'Salah']; o.labels = lb;
+        if (lb[0].toLowerCase() === lb[1].toLowerCase()) return er('dua label tidak boleh sama.');
+        if (toks.length !== o.opts.length) return er('jumlah kunci (' + toks.length + ') harus sama dengan jumlah pernyataan (' + o.opts.length + ').');
+        for (const tk of toks) {
+          const w = tk.toLowerCase();
+          const v = (w === '1' || w === lb[0].toLowerCase() || (!labelsGiven && (w === 'benar' || w === 'b'))) ? 1 : ((w === '2' || w === lb[1].toLowerCase() || (!labelsGiven && (w === 'salah' || w === 's'))) ? 0 : -1);
+          if (v < 0) return er('kunci "' + tk + '" tidak dikenali (pakai 1 atau 2).');
+          o.vals.push(v);
+        }
+      } else {
+        if (c.numbered) return er('opsi harus berhuruf (A. B. C. ...), untuk pernyataan bernomor pakai tipe KAT.');
+        if (o.opts.length < 2 || o.opts.length > 5) return er('opsi harus 2 sampai 5 (A sampai E).');
+        const idx = toks.map((x) => OPTL.indexOf(x.toUpperCase())); if (!toks.length || idx.some((v) => v < 0 || v >= o.opts.length)) return er('baris Kunci kosong atau memakai huruf di luar opsi.');
+        if (t === 'pg') { if (idx.length !== 1) return er('soal pilihan ganda biasa hanya boleh satu kunci (gunakan Tipe: PGK untuk beberapa).'); o.key = idx[0]; }
+        else o.keys = Array.from(new Set(idx)).sort((a, b) => a - b);
+        o.oimgs = o.opts.map(() => null);
+      }
+      if (t === 'kat') o.oimgs = o.opts.map(() => null);
+      qs.push(o);
+    }
+    for (const raw of lines) {
+      const ln = raw.replace(/\s+$/, '');
+      if (/^\s*#/.test(ln)) continue;
+      if (/^\s*(-{3,}|={3,})\s*$/.test(ln)) { finish(); continue; }
+      let m = /^\s*soal(?:\s*\d+)?\s*[:.：]\s*(.*)$/i.exec(ln);
+      if (m) { finish(); begin(); cur.q = m[1]; continue; }
+      m = /^\s*(tipe|jenis)\s*[:：]\s*(.*)$/i.exec(ln);
+      if (m) { if (cur && !cur.keyRaw) cur.type = m[2]; else pend = m[2]; continue; }
+      if (!cur) continue;
+      m = /^\s*label\s*[:：]\s*(.*)$/i.exec(ln);
+      if (m) { const pr = m[1].split('|').map((x) => x.trim()); if (pr.length === 2 && pr[0] && pr[1]) cur.labels = pr.map((x) => x.slice(0, 40)); else errs.push('Soal ' + cur.no + ': Label harus berbentuk "pilihan 1 | pilihan 2".'); field = null; continue; }
+      m = /^\s*(kunci|jawaban)\s*[:：]\s*(.*)$/i.exec(ln);
+      if (m) { cur.keyRaw = m[2]; field = null; continue; }
+      m = /^\s*(pembahasan|penjelasan)\s*[:：]\s*(.*)$/i.exec(ln);
+      if (m) { cur.exp = m[2]; field = 'exp'; continue; }
+      m = /^\s*([A-Ea-e]|\d{1,2})\s*[.)]\s+(.*)$/.exec(ln);
+      if (m && (field === 'q' || field === 'opt' || (field === null && !cur.keyRaw))) {
+        const isNum = /\d/.test(m[1]); const want = isNum ? String(cur.opts.length + 1) : OPTL[cur.opts.length];
+        if ((!cur.opts.length || cur.numbered === isNum) && String(m[1]).toUpperCase() === want) { cur.numbered = isNum; cur.opts.push(m[2]); field = 'opt'; continue; }
+      }
+      if (field === 'q') cur.q += '\n' + ln;
+      else if (field === 'opt') { if (ln.trim()) cur.opts[cur.opts.length - 1] += '\n' + ln.trim(); }
+      else if (field === 'exp') cur.exp += '\n' + ln;
+    }
+    finish();
+    return { qs, errs };
+  }
   const blankQ = () => ({ t: 'pg', q: '', img: null, imgs: [], oimgs: [null, null, null, null, null], opts: ['', '', '', '', ''], key: -1, keys: [], vals: [], exp: '' });
   const mkey = (m) => (m && (m.path || m.fileId)) || '';
 
@@ -12819,6 +12948,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       if (bank) {
         box.innerHTML = '<div class="snx-top"><h3 style="font-weight:800;font-size:16px">Soal web: ' + esc(bank.title) + '</h3><button type="button" class="snx-btn" data-act="cancel">Tutup</button></div>' + s.questions.map(qHtml).join('') +
           '<button type="button" class="snx-btn" style="margin-top:14px" data-act="addq">+ Tambah soal</button>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><label class="snx-btn" style="cursor:pointer">Impor soal dari file TXT<input type="file" accept=".txt,text/plain" data-f="imptxt" style="display:none"></label><button type="button" class="snx-btn" data-act="tpltxt">Unduh contoh format</button></div>' +
           '<div class="snx-foot"><span style="font-size:12px;color:#475569">Total ' + totalQ() + ' soal</span><div style="display:flex;gap:8px"><button type="button" class="snx-btn" data-act="cancel">Batal</button><button type="button" class="snx-btn pri" id="snxSave" data-act="save">Simpan Soal</button></div></div>';
         hydrate(box); box.scrollTop = keep; return;
       }
@@ -12839,6 +12969,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         '<p style="font-size:11px;color:#64748b;margin-top:8px">Subtes tanpa soal tidak ditampilkan ke member.</p>' +
         s.questions.map(qHtml).join('') +
         '<button type="button" class="snx-btn" style="margin-top:14px" data-act="addq">+ Tambah soal ke ' + esc(s.name) + '</button>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><label class="snx-btn" style="cursor:pointer">Impor soal dari file TXT<input type="file" accept=".txt,text/plain" data-f="imptxt" style="display:none"></label><button type="button" class="snx-btn" data-act="tpltxt">Unduh contoh format</button></div>' +
         '<div class="snx-foot"><span style="font-size:12px;color:#475569">Total ' + totalQ() + ' soal</span><div style="display:flex;gap:8px"><button type="button" class="snx-btn" data-act="cancel">Batal</button><button type="button" class="snx-btn pri" id="snxSave" data-act="save">Simpan TryOut</button></div></div>';
       hydrate(box); box.scrollTop = keep;
     }
@@ -12863,6 +12994,21 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         if (totalQ()) { showToast('Kategori tidak bisa diganti setelah ada soal.'); t.value = D.category; return; }
         D.category = t.value; D.subtests = template(D.category, D.jenjang); cur = 0; draw();
       } else if (f === 'cur') { cur = +t.value; draw(); box.scrollTop = 0; }
+      else if (f === 'imptxt') {
+        const file = t.files[0]; t.value = ''; if (!file) return;
+        if (file.size > 400000) { showToast('File terlalu besar (maksimal 400 KB).'); return; }
+        let txt; try { txt = await file.text(); } catch (er) { showToast('File tidak bisa dibaca.'); return; }
+        const r = parseQuestionsTxt(txt);
+        if (!r.qs.length && !r.errs.length) { showToast('Tidak ada soal ditemukan. Pastikan tiap soal diawali "Soal:". Unduh contoh format untuk panduan.'); return; }
+        if (r.qs.length > 100) { showToast('Maksimal 100 soal per impor. Pecah file menjadi beberapa bagian.'); return; }
+        const sName = S0().name || 'subtes ini';
+        const msg = r.qs.length + ' soal siap diimpor ke "' + sName + '".' + (r.errs.length ? '\n\n' + r.errs.length + ' soal dilewati karena bermasalah:\n- ' + r.errs.slice(0, 8).join('\n- ') + (r.errs.length > 8 ? '\n... dan ' + (r.errs.length - 8) + ' lainnya' : '') : '') + (r.qs.length ? '\n\nLanjutkan impor?' : '');
+        if (!r.qs.length) { alert(msg); return; }
+        if (!confirm(msg)) return;
+        r.qs.forEach((o) => S0().questions.push(o));
+        draw(); showToast(r.qs.length + ' soal diimpor. Periksa lagi, tambahkan gambar bila perlu, lalu simpan.');
+        const cs = box.querySelectorAll('.snx-q'); if (cs.length) cs[cs.length - r.qs.length].scrollIntoView({ block: 'start' });
+      }
       else if (f === 'sname') { draw(); }
       else if (f === 'qt') {
         const from = q.t, to = t.value;
@@ -12907,6 +13053,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       else if (a === 'fmtb' || a === 'fmti' || a === 'fmtm') fmtApply(i, a.charAt(3));
       else if (a === 'all' || a === 'alc' || a === 'alr' || a === 'alj') fmtApply(i, a);
       else if (a === 'rmoimg') { const q = s.questions[i], k = +b.dataset.k, e0 = q.oimgs[k]; if (e0 && e0._prev) URL.revokeObjectURL(e0._prev); q.oimgs[k] = null; draw(); }
+      else if (a === 'tpltxt') { const bl = new Blob([TXT_TEMPLATE], { type: 'text/plain;charset=utf-8' }); const u = URL.createObjectURL(bl); const el0 = document.createElement('a'); el0.href = u; el0.download = 'contoh-format-soal.txt'; document.body.appendChild(el0); el0.click(); el0.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
       else if (a === 'addq') { s.questions.push(blankQ()); draw(); const cs = box.querySelectorAll('.snx-q'); if (cs.length) cs[cs.length - 1].scrollIntoView({ block: 'center' }); }
       else if (a === 'delq') { if (confirm('Hapus soal ini?')) { const q = s.questions[i]; allImgs(q).forEach((e0) => { if (e0._prev) URL.revokeObjectURL(e0._prev); }); s.questions.splice(i, 1); draw(); } }
       else if (a === 'fmto') fmtOpt(i, +b.dataset.k, b.dataset.m);
