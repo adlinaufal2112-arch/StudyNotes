@@ -12235,8 +12235,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       box.innerHTML = '<h3 class="snp-serif" style="font-size:30px;color:#f6f0dc">Skor kamu ' + sc + '</h3><p class="snp-sub">' + esc(cfg.title) + ': ' + ok + ' benar dari ' + qs.length + ' soal.</p>' +
         '<div style="margin-top:14px">' + qs.map((q, k) => { const good = isOk(q, st.a[k]);
           return '<div style="padding:12px 0;border-top:1px solid rgba(201,162,75,.18)"><p style="font-size:13.5px;color:#f6f0dc;white-space:pre-wrap"><b>' + (k + 1) + '.</b> ' + qBody(q) + '</p>' +
-            '<p style="font-size:12.5px;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + esc(ansTxt(q, st.a[k])) + '</p>' + optPick(q, st.a[k]) +
-            (good ? '' : '<p style="font-size:12.5px;color:#4ade80">Kunci: ' + esc(keyTxt(q)) + '</p>' + optPick(q, keyVal(q))) +
+            '<p style="font-size:12.5px;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + fmtTxt(esc(ansTxt(q, st.a[k]))) + '</p>' + optPick(q, st.a[k]) +
+            (good ? '' : '<p style="font-size:12.5px;color:#4ade80">Kunci: ' + fmtTxt(esc(keyTxt(q))) + '</p>' + optPick(q, keyVal(q))) +
             (q.exp ? '<p style="font-size:12.5px;color:#a7b3a3;margin-top:4px">Pembahasan: ' + esc(q.exp) + '</p>' : '') + '</div>'; }).join('') + '</div>' +
         '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="snp-btn" id="snpDone">Selesai</button></div>';
       hydrate(box);
@@ -12252,8 +12252,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         '<div class="snp-bar" style="margin-top:10px"><i style="width:' + Math.round((st.i + 1) / qs.length * 100) + '%"></i></div>' + note +
         '<p style="margin-top:16px;font-size:13px;color:#a7b3a3">Soal ' + (st.i + 1) + ' dari ' + qs.length + (pgk ? ' · Pilih semua jawaban yang benar' : '') + (kat ? ' · Tentukan Benar atau Salah untuk setiap pernyataan' : '') + '</p>' +
         '<p class="snp-qt" style="font-size:16px;line-height:1.65;margin-top:4px;white-space:pre-wrap">' + qBody(q) + '</p>' +
-        (kat ? q.opts.map((o, k) => '<div class="snp-kat"><p><b>' + (k + 1) + '.</b> ' + esc(o) + '</p><div class="snp-kb"><button class="snp-opt ' + (picked[k] === 1 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="1" aria-pressed="' + (picked[k] === 1) + '">Benar</button><button class="snp-opt ' + (picked[k] === 0 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="0" aria-pressed="' + (picked[k] === 0) + '">Salah</button></div></div>').join('') : q.opts.map((o, k) => { const on = pgk ? picked.includes(k) : k === picked;
-          return '<button class="snp-opt ' + (reveal ? (k === q.key ? 'ok' : (k === picked ? 'bad' : '')) : (on ? 'sel' : '')) + '" data-k="' + k + '" aria-pressed="' + on + '"><b>' + L(k) + '.</b> ' + esc(o) + optImg(q, k) + '</button>'; }).join('')) +
+        (kat ? q.opts.map((o, k) => '<div class="snp-kat"><p><b>' + (k + 1) + '.</b> ' + fmtTxt(esc(o)) + '</p><div class="snp-kb"><button class="snp-opt ' + (picked[k] === 1 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="1" aria-pressed="' + (picked[k] === 1) + '">Benar</button><button class="snp-opt ' + (picked[k] === 0 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="0" aria-pressed="' + (picked[k] === 0) + '">Salah</button></div></div>').join('') : q.opts.map((o, k) => { const on = pgk ? picked.includes(k) : k === picked;
+          return '<button class="snp-opt ' + (reveal ? (k === q.key ? 'ok' : (k === picked ? 'bad' : '')) : (on ? 'sel' : '')) + '" data-k="' + k + '" aria-pressed="' + on + '"><b>' + L(k) + '.</b> ' + fmtTxt(esc(o)) + optImg(q, k) + '</button>'; }).join('')) +
         (reveal && q.exp ? '<p style="margin-top:12px;font-size:13px;color:#cdd6c9;line-height:1.6"><b>Pembahasan:</b> ' + esc(q.exp) + '</p>' : '') +
         (tryout ? '<div class="snp-nav">' + qs.map((qq, k) => '<button class="' + (answered(qq, st.a[k]) ? 'done ' : '') + (k === st.i ? 'cur' : '') + '" data-n="' + k + '">' + (k + 1) + '</button>').join('') + '</div>' : '') +
         '<div class="snp-ft" style="display:flex;justify-content:space-between;gap:8px;margin-top:16px"><button class="snp-btn ghost" id="snpP"' + (st.i === 0 ? ' disabled' : '') + '>Sebelumnya</button>' +
@@ -12328,8 +12328,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   function reviewList(qs, ans) {
     return qs.map((q, k) => { const a = ans && ans[k] != null ? ans[k] : (q.t === 'pgk' ? [] : (q.t === 'kat' ? q.opts.map(() => -1) : -1)); const good = isOk(q, a);
       return '<div style="padding:12px 0;border-top:1px solid rgba(201,162,75,.18)"><p style="font-size:13.5px;color:#f6f0dc;white-space:pre-wrap"><b>' + (k + 1) + '.</b> ' + qBody(q) + '</p>' +
-        '<p style="font-size:12.5px;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + esc(ansTxt(q, a)) + '</p>' + optPick(q, a) +
-        (good ? '' : '<p style="font-size:12.5px;color:#4ade80">Kunci: ' + esc(keyTxt(q)) + '</p>' + optPick(q, keyVal(q))) +
+        '<p style="font-size:12.5px;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + fmtTxt(esc(ansTxt(q, a))) + '</p>' + optPick(q, a) +
+        (good ? '' : '<p style="font-size:12.5px;color:#4ade80">Kunci: ' + fmtTxt(esc(keyTxt(q))) + '</p>' + optPick(q, keyVal(q))) +
         (q.exp ? '<p style="font-size:12.5px;color:#a7b3a3;margin-top:4px">Pembahasan: ' + esc(q.exp) + '</p>' : '') + '</div>'; }).join('');
   }
   async function openTryoutDL(it) {
@@ -12688,6 +12688,26 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const t = e.target; if (!t || !t.dataset || t.dataset.f !== 'q' || !(e.ctrlKey || e.metaKey)) return;
       const k = String(e.key).toLowerCase(); if (k === 'b' || k === 'i') { e.preventDefault(); fmtApply(+t.dataset.i, k); }
     });
+    const hasFmt = (o) => /\*\*\S|__\S/.test(o || '');
+    const optTb = (i, k) => [['**', '<b>B</b>', 'Tebal (Ctrl+B)'], ['__', '<i>I</i>', 'Miring (Ctrl+I)']].map((x) => '<button type="button" class="snx-btn" data-act="fmto" data-m="' + x[0] + '" data-i="' + i + '" data-k="' + k + '" title="' + x[2] + '" aria-label="' + x[2] + '" onmousedown="event.preventDefault()">' + x[1] + '</button>').join('');
+    const optPv = (o, i, k) => '<div data-opv="' + i + '_' + k + '" style="flex-basis:100%;margin-left:46px;font-size:13px;color:#475569;' + (hasFmt(o) ? '' : 'display:none') + '">Pratinjau: ' + fmtTxt(esc(o)) + '</div>';
+    // Tebal/miring pada opsi. Tanpa teks terpilih, seluruh opsi yang diformat.
+    function fmtOpt(i, k, m) {
+      const q = S0().questions[i]; const find = () => box.querySelector('input[data-f="opt"][data-i="' + i + '"][data-k="' + k + '"]');
+      const el0 = find(); if (!q || !el0) return;
+      const v = q.opts[k] || ''; let a = el0.selectionStart, b = el0.selectionEnd;
+      if (a === b) { a = 0; b = v.length; }
+      let sel = v.slice(a, b);
+      if (v.slice(a - 2, a) === m && v.slice(b, b + 2) === m && a >= 2) { q.opts[k] = v.slice(0, a - 2) + sel + v.slice(b + 2); a -= 2; }
+      else if (sel.length > 4 && sel.startsWith(m) && sel.endsWith(m)) { sel = sel.slice(2, -2); q.opts[k] = v.slice(0, a) + sel + v.slice(b); }
+      else { sel = sel || 'teks'; q.opts[k] = v.slice(0, a) + m + sel + m + v.slice(b); a += 2; }
+      draw();
+      const el1 = find(); if (el1) { el1.focus(); el1.setSelectionRange(a, a + sel.length); }
+    }
+    box.addEventListener('keydown', (e) => {
+      const t = e.target; if (!t || !t.dataset || t.dataset.f !== 'opt' || !(e.ctrlKey || e.metaKey)) return;
+      const c = String(e.key).toLowerCase(); if (c === 'b' || c === 'i') { e.preventDefault(); fmtOpt(+t.dataset.i, +t.dataset.k, c === 'b' ? '**' : '__'); }
+    });
     const S0 = () => D.subtests[cur];
     const totalQ = () => D.subtests.reduce((n, s) => n + s.questions.length, 0);
     const inp = 'border:1px solid #cbd5e1;border-radius:12px;padding:9px 12px;font-size:16px;background:#fff;color:#0f172a;font-weight:400;width:100%';
@@ -12703,12 +12723,12 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         '<p style="font-size:11px;color:#64748b;margin-top:6px">Gambar muncul di tempat penanda [[gambar:N]] berada. Geser atau hapus penanda di teks untuk mengatur letaknya.</p>' +
         '<div class="snx-prev" data-pv="' + i + '"' + (hasPrev(q) ? '' : ' style="display:none"') + '>' + prevHtml(q) + '</div></div>' +
         '<p style="font-size:11px;color:#64748b;margin-top:10px;font-weight:700">' + (kat ? 'Pernyataan (tentukan kunci Benar atau Salah untuk tiap pernyataan)' : (pgk ? 'Opsi jawaban (centang SEMUA yang benar)' : 'Opsi jawaban (pilih satu yang benar)')) + '</p>' +
-        (kat ? q.opts.map((o, k) => '<div class="snx-opt" style="flex-wrap:wrap"><b style="width:18px">' + (k + 1) + '</b><input type="text" data-f="opt" data-i="' + i + '" data-k="' + k + '" value="' + esc(o) + '" placeholder="Pernyataan ' + (k + 1) + '" style="' + inp + ';flex:1;min-width:180px">' +
+        (kat ? q.opts.map((o, k) => '<div class="snx-opt" style="flex-wrap:wrap"><b style="width:18px">' + (k + 1) + '</b><input type="text" data-f="opt" data-i="' + i + '" data-k="' + k + '" value="' + esc(o) + '" placeholder="Pernyataan ' + (k + 1) + '" style="' + inp + ';flex:1;min-width:180px">' + optTb(i, k) +
           '<label style="font-size:13px;display:flex;gap:4px;align-items:center"><input type="radio" name="v' + i + '_' + k + '" data-f="val" data-i="' + i + '" data-k="' + k + '" value="1"' + (q.vals[k] === 1 ? ' checked' : '') + '> Benar</label>' +
           '<label style="font-size:13px;display:flex;gap:4px;align-items:center"><input type="radio" name="v' + i + '_' + k + '" data-f="val" data-i="' + i + '" data-k="' + k + '" value="0"' + (q.vals[k] === 0 ? ' checked' : '') + '> Salah</label>' +
-          (q.opts.length > 2 ? '<button type="button" class="snx-btn" data-act="delopt" data-i="' + i + '" data-k="' + k + '" aria-label="Hapus pernyataan ' + (k + 1) + '">×</button>' : '') + '</div>').join('') : q.opts.map((o, k) => '<div class="snx-opt wr"><input type="' + (pgk ? 'checkbox' : 'radio') + '" name="k' + i + '" data-f="' + (pgk ? 'keys' : 'key') + '" data-i="' + i + '" data-k="' + k + '"' + ((pgk ? q.keys.includes(k) : q.key === k) ? ' checked' : '') + ' aria-label="Jawaban benar ' + L(k) + '"><b style="width:18px">' + L(k) + '</b>' +
-          '<input type="text" data-f="opt" data-i="' + i + '" data-k="' + k + '" value="' + esc(o) + '" placeholder="Opsi ' + L(k) + '" style="' + inp + '">' +
-          (q.opts.length > 2 ? '<button type="button" class="snx-btn" data-act="delopt" data-i="' + i + '" data-k="' + k + '" aria-label="Hapus opsi ' + L(k) + '">×</button>' : '') + oimgHtml(q, i, k) + '</div>').join('')) +
+          (q.opts.length > 2 ? '<button type="button" class="snx-btn" data-act="delopt" data-i="' + i + '" data-k="' + k + '" aria-label="Hapus pernyataan ' + (k + 1) + '">×</button>' : '') + optPv(o, i, k) + '</div>').join('') : q.opts.map((o, k) => '<div class="snx-opt wr"><input type="' + (pgk ? 'checkbox' : 'radio') + '" name="k' + i + '" data-f="' + (pgk ? 'keys' : 'key') + '" data-i="' + i + '" data-k="' + k + '"' + ((pgk ? q.keys.includes(k) : q.key === k) ? ' checked' : '') + ' aria-label="Jawaban benar ' + L(k) + '"><b style="width:18px">' + L(k) + '</b>' +
+          '<input type="text" data-f="opt" data-i="' + i + '" data-k="' + k + '" value="' + esc(o) + '" placeholder="Opsi ' + L(k) + '" style="' + inp + ';flex:1;min-width:160px">' + optTb(i, k) +
+          (q.opts.length > 2 ? '<button type="button" class="snx-btn" data-act="delopt" data-i="' + i + '" data-k="' + k + '" aria-label="Hapus opsi ' + L(k) + '">×</button>' : '') + oimgHtml(q, i, k) + optPv(o, i, k) + '</div>').join('')) +
         (q.opts.length < (kat ? 8 : 5) ? '<button type="button" class="snx-btn" style="margin-top:8px" data-act="addopt" data-i="' + i + '">' + (kat ? '+ Pernyataan' : '+ Opsi') + '</button>' : '') +
         '<textarea data-f="exp" data-i="' + i + '" rows="2" placeholder="Pembahasan (opsional)" style="' + inp + ';margin-top:10px">' + esc(q.exp || '') + '</textarea></div>';
     }
@@ -12741,7 +12761,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       if (f === 'title') D.title = t.value; else if (f === 'desc') D.desc = t.value; else if (f === 'deadline') D.deadline = fromInput(t.value); else if (f === 'openAt') D.openAt = fromInput(t.value);
       else if (f === 'sname') S0().name = t.value; else if (f === 'smin') S0().minutes = Number(t.value) || 0;
       else if (f === 'q') { const qq = S0().questions[i]; qq.q = t.value; qq._caret = t.selectionStart; const pv = box.querySelector('[data-pv="' + i + '"]'); if (pv) { const sh = hasPrev(qq); pv.style.display = sh ? '' : 'none'; if (sh) { pv.innerHTML = prevHtml(qq); hydrate(pv); } } } else if (f === 'exp') S0().questions[i].exp = t.value;
-      else if (f === 'opt') S0().questions[i].opts[+t.dataset.k] = t.value;
+      else if (f === 'opt') { const k = +t.dataset.k; S0().questions[i].opts[k] = t.value; const pv = box.querySelector('[data-opv="' + i + '_' + k + '"]'); if (pv) { pv.style.display = hasFmt(t.value) ? '' : 'none'; pv.innerHTML = 'Pratinjau: ' + fmtTxt(esc(t.value)); } }
     });
     ['keyup', 'click', 'focusout', 'select'].forEach((ev) => box.addEventListener(ev, (e) => {
       const t = e.target; if (t && t.dataset && t.dataset.f === 'q') { const qq = S0().questions[+t.dataset.i]; if (qq) qq._caret = t.selectionStart; }
@@ -12801,6 +12821,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       else if (a === 'rmoimg') { const q = s.questions[i], k = +b.dataset.k, e0 = q.oimgs[k]; if (e0 && e0._prev) URL.revokeObjectURL(e0._prev); q.oimgs[k] = null; draw(); }
       else if (a === 'addq') { s.questions.push(blankQ()); draw(); const cs = box.querySelectorAll('.snx-q'); if (cs.length) cs[cs.length - 1].scrollIntoView({ block: 'center' }); }
       else if (a === 'delq') { if (confirm('Hapus soal ini?')) { const q = s.questions[i]; allImgs(q).forEach((e0) => { if (e0._prev) URL.revokeObjectURL(e0._prev); }); s.questions.splice(i, 1); draw(); } }
+      else if (a === 'fmto') fmtOpt(i, +b.dataset.k, b.dataset.m);
       else if (a === 'addopt') { const q = s.questions[i]; if (q.opts.length < (q.t === 'kat' ? 8 : 5)) { q.opts.push(''); q.oimgs.push(null); if (q.t === 'kat') q.vals.push(-1); draw(); } }
       else if (a === 'delopt') { const q = s.questions[i], k = +b.dataset.k; q.opts.splice(k, 1); { const e0 = q.oimgs.splice(k, 1)[0]; if (e0 && e0._prev) URL.revokeObjectURL(e0._prev); } if (q.t === 'kat') q.vals.splice(k, 1); if (q.key === k) q.key = -1; else if (q.key > k) q.key--; q.keys = q.keys.filter((x) => x !== k).map((x) => (x > k ? x - 1 : x)); draw(); }
       else if (a === 'rmimg') {
