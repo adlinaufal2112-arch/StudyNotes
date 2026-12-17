@@ -14,6 +14,9 @@ const GRACE_MS = 120000; // toleransi jaringan untuk jawaban yang dikirim otomat
 const subs = () => S.db().collection('private_tryout_subs');
 const results = () => S.db().collection('private_tryout_results');
 const finals = () => S.db().collection('private_tryout_final');
+const unlocks = () => S.db().collection('private_tryout_unlocks');
+const lates = () => S.db().collection('private_tryout_late'); // terpisah, jadi tidak pernah masuk peringkat
+const UNLOCK_COST = 4;
 const ADMIN_EMAILS = String(process.env.ADMIN_EMAILS || 'adlinaufal2112@gmail.com,bungamega121@gmail.com')
   .split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
 
@@ -139,6 +142,70 @@ async function loadItem(itemId) {
   return it.deleted || it.type !== 'tryout' ? null : it;
 }
 
+/* ---------------- Susulan: buka dengan COIN ---------------- */
+async function unlock(user, body, res) {
+  const itemId = String(body.itemId || '');
+  const email = user.email.toLowerCase();
+  if (!isPremiumUser(email, await userInfo(email))) return res.status(403).json({ error: 'TryOut khusus akun Premium.' });
+  const it = await loadItem(itemId);
+  if (!it) return res.status(404).json({ error: 'TryOut tidak ditemukan.' });
+  const deadline = Number(it.deadline || 0);
+  if (!deadline) return res.status(400).json({ error: 'TryOut ini tidak memakai tenggat.' });
+  if (Date.now() <= deadline + GRACE_MS) return res.status(409).json({ error: 'Susulan bisa dibuka 2 menit setelah tenggat.' });
+  const ref = unlocks().doc(keyOf(itemId, 'all', email));
+  const userRef = S.col('sn_users').doc(email);
+  // Transaksi: klik ganda atau dua tab tidak memotong COIN dua kali.
+  const out = await S.db().runTransaction(async (t) => {
+    const done = await t.get(ref);
+    const u = await t.get(userRef);
+    const coins = Number((u.exists && u.data().coins) || 0);
+    if (done.exists) return { ok: true, coins };
+    if (coins < UNLOCK_COST) return { ok: false, coins };
+    t.set(userRef, { coins: coins - UNLOCK_COST }, { merge: true });
+    t.set(ref, { itemId, email, cost: UNLOCK_COST, unlockedAt: Date.now() });
+    return { ok: true, coins: coins - UNLOCK_COST };
+  });
+  if (!out.ok) return res.status(402).json({ error: 'COIN kamu tidak cukup.', coins: out.coins });
+  return res.status(200).json({ ok: true, coins: out.coins });
+}
+
+// Skor susulan memakai parameter soal dari peserta tepat waktu (bila belum ada: a = 1, b = 0).
+function scoreOne(resp, items) {
+  const lp = quad.x.map((th, q) => resp.reduce((l, v, i) => {
+    const x = (items && items[i]) || { a: 1, b: 0 };
+    const p = Math.min(1 - 1e-9, Math.max(1e-9, sig(x.a * (th - x.b))));
+    return l + Math.log(v ? p : 1 - p);
+  }, Math.log(quad.w[q])));
+  const mx = Math.max.apply(null, lp);
+  let s = 0, m = 0;
+  lp.forEach((l, q) => { const w = Math.exp(l - mx); s += w; m += w * quad.x[q]; });
+  return toScale(m / s);
+}
+
+async function submitLate(user, it, sub, body, res, u) {
+  const itemId = String(body.itemId), email = user.email.toLowerCase();
+  if (!(await unlocks().doc(keyOf(itemId, 'all', email)).get()).exists) return res.status(403).json({ error: 'Buka TryOut ini dengan COIN dulu.' });
+  const fin = await finalize(itemId, false);
+  if (fin.status !== 'final') return res.status(409).json({ error: 'Nilai belum final. Coba lagi beberapa menit lagi.' });
+  const onTime = await subs().doc(keyOf(itemId, sub.id, email)).get();
+  if (onTime.exists) return res.status(409).json({ error: 'Subtes ini sudah kamu kerjakan.', already: true });
+  const qs = sub.questions;
+  const given = Array.isArray(body.answers) ? body.answers : [];
+  const answers = qs.map((q, k) => cleanAnswer(q, given[k]));
+  const resp = qs.map((q, k) => (isCorrect(q, answers[k]) ? 1 : 0));
+  const info = fin.info && fin.info.subtests && fin.info.subtests[sub.id];
+  const result = { score: scoreOne(resp, info && info.items), correct: resp.reduce((x, y) => x + y, 0), total: qs.length };
+  const now = Date.now();
+  const ref = lates().doc(keyOf(itemId, sub.id, email));
+  const stored = await S.db().runTransaction(async (t) => {
+    if ((await t.get(ref)).exists) return false;
+    t.set(ref, { itemId, subtestId: sub.id, email, name: String(u.name || email.split('@')[0]).slice(0, 80), answers, submittedAt: now, result });
+    return true;
+  });
+  if (!stored) return res.status(409).json({ error: 'Subtes ini sudah kamu kerjakan.', already: true });
+  return res.status(200).json({ ok: true, submittedAt: now, result });
+}
+
 /* ---------------- Kirim jawaban ---------------- */
 async function submit(user, body, res) {
   const itemId = String(body.itemId || ''), subId = String(body.subtestId || '');
@@ -150,7 +217,10 @@ async function submit(user, body, res) {
   if (!sub) return res.status(404).json({ error: 'TryOut atau subtes tidak ditemukan.' });
   const deadline = Number(it.deadline || 0);
   if (!deadline) return res.status(400).json({ error: 'TryOut ini tidak memakai tenggat.' });
+  if (body.late === true && Date.now() > deadline + GRACE_MS) return submitLate(user, it, sub, body, res, u);
   const now = Date.now();
+  const openAt = Number(it.openAt || 0);
+  if (openAt && now < openAt) return res.status(403).json({ error: 'TryOut ini masih terkunci. Dibuka pada waktu yang dijadwalkan.', locked: true, openAt });
   if (now > deadline + GRACE_MS) return res.status(403).json({ error: 'Tenggat TryOut sudah lewat. Jawaban tidak diterima.', closed: true });
 
   const ref = subs().doc(keyOf(itemId, subId, email));
@@ -217,17 +287,26 @@ async function myResult(user, body, res) {
   const it = await loadItem(itemId);
   if (!it) return res.status(404).json({ error: 'TryOut tidak ditemukan.' });
   const deadline = Number(it.deadline || 0);
+  const openAt = Number(it.openAt || 0);
+  if (openAt && Date.now() < openAt && !isAdminUser(email, u)) return res.status(200).json({ status: 'locked', openAt, serverNow: Date.now() });
   const mine = await subs().where('itemId', '==', itemId).where('email', '==', email).get();
   const submitted = {}; mine.docs.forEach((d) => { const x = d.data(); submitted[x.subtestId] = { submittedAt: x.submittedAt }; });
   if (!deadline) return res.status(200).json({ status: 'none', submitted });
+  const unlocked = (await unlocks().doc(keyOf(itemId, 'all', email)).get()).exists;
+  const late = unlocked ? (await lates().where('itemId', '==', itemId).where('email', '==', email).get()).docs.map((d) => d.data()) : [];
+  late.forEach((x) => { submitted[x.subtestId] = { submittedAt: x.submittedAt, late: true }; });
   const fin = await finalize(itemId, false);
-  const out = { status: fin.status, deadline, serverNow: Date.now(), submitted };
+  const out = { status: fin.status, deadline, serverNow: Date.now(), submitted, unlocked };
   if (fin.status === 'final') {
     const rs = await results().where('itemId', '==', itemId).where('email', '==', email).get();
     out.results = {}; rs.docs.forEach((d) => { const x = d.data(); out.results[x.subtestId] = { score: x.score, correct: x.correct, total: x.total, rank: x.rank, participants: x.participants, model: x.model }; });
     // Jawaban sendiri dikembalikan agar bisa ditampilkan di pembahasan (hanya setelah tenggat).
     out.answers = {}; mine.docs.forEach((d) => { const x = d.data(); out.answers[x.subtestId] = x.answers; });
   }
+  late.forEach((x) => {
+    out.results = out.results || {}; out.results[x.subtestId] = Object.assign({ late: true }, x.result);
+    out.answers = out.answers || {}; out.answers[x.subtestId] = x.answers;
+  });
   return res.status(200).json(out);
 }
 
@@ -252,4 +331,4 @@ async function adminSummary(user, body, res) {
   return res.status(200).json({ status: fin.status, deadline: Number(it.deadline || 0), people: people.size, count, top, finalizedAt: fin.info ? fin.info.finalizedAt : 0, subtests: fin.info ? fin.info.subtests : {} });
 }
 
-module.exports = { submit, myResult, adminSummary, finalize, calibrate, toScale, isCorrect, GRACE_MS };
+module.exports = { unlock, submit, myResult, adminSummary, finalize, calibrate, toScale, isCorrect, GRACE_MS };
