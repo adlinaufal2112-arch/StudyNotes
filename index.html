@@ -12156,11 +12156,24 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   const fmtTxt = (h) => h.replace(/\*\*(\S(?:[\s\S]*?\S)?)\*\*/g, '<b>$1</b>').replace(/__(\S(?:[\s\S]*?\S)?)__/g, '<i>$1</i>');
   function qBodyWith(text, list, mk) {
     const re = /\[\[gambar:(\d+)\]\]/g; text = text || '';
+    const ALN = { tengah: 'center', kanan: 'right', rata: 'justify' };
     let out = '', last = 0, prevImg = false, m;
-    const seg = (t, lead, trail) => { if (lead) t = t.replace(/^\r?\n/, ''); if (trail) t = t.replace(/\r?\n$/, ''); return fmtTxt(esc(t)); };
+    // Satu segmen teks: baris diberi rata lewat penanda di awal baris, mis. "[[tengah]] Judul soal".
+    const seg = (t, lead, trail) => {
+      if (lead) t = t.replace(/^\r?\n/, ''); if (trail) t = t.replace(/\r?\n$/, '');
+      const groups = [];
+      t.split('\n').forEach((l) => {
+        const mm = /^\[\[(tengah|kanan|rata)\]\][ \t]?/.exec(l), al = mm ? ALN[mm[1]] : '', txt = mm ? l.slice(mm[0].length) : l, g = groups[groups.length - 1];
+        if (g && g.a === al) g.l.push(txt); else groups.push({ a: al, l: [txt] });
+      });
+      if (groups.length === 1 && !groups[0].a) return fmtTxt(esc(groups[0].l.join('\n')));
+      return groups.map((g) => '<span style="display:block;' + (g.a ? 'text-align:' + g.a : '') + '">' + (fmtTxt(esc(g.l.join('\n'))) || '&#8203;') + '</span>').join('');
+    };
     while ((m = re.exec(text))) {
-      const html = list[+m[1] - 1] ? mk(list[+m[1] - 1]) : '';
-      out += seg(text.slice(last, m.index), prevImg, !!html) + html; prevImg = !!html; last = m.index + m[0].length;
+      let pre = text.slice(last, m.index), html = list[+m[1] - 1] ? mk(list[+m[1] - 1]) : '';
+      const am = /(^|\n)\[\[(tengah|kanan)\]\][ \t]*$/.exec(pre);
+      if (am) { pre = pre.slice(0, am.index + am[1].length); if (html) html = '<span style="display:flex;justify-content:' + (am[2] === 'tengah' ? 'center' : 'flex-end') + '">' + html + '</span>'; }
+      out += seg(pre, prevImg, !!html) + html; prevImg = !!html; last = m.index + m[0].length;
     }
     return out + seg(text.slice(last), prevImg, false);
   }
@@ -12636,24 +12649,21 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const el = overlay('', 'wide light'); el.lock = true; const box = el.firstChild;
     el.onclose = () => D.subtests.forEach((s) => s.questions.forEach((q) => (q.imgs || []).forEach((e) => { if (e._prev) URL.revokeObjectURL(e._prev); })));
     const edImg = (e) => (e._prev ? '<img class="snx-img snx-in" src="' + e._prev + '" alt="Gambar">' : '<img class="snx-img snx-in" alt="Gambar" data-fm="' + fmRef(e.ref) + '">');
-    const hasPrev = (q) => !!((q.imgs && q.imgs.length) || /\*\*\S|__\S/.test(q.q || ''));
+    const hasPrev = (q) => !!((q.imgs && q.imgs.length) || /\*\*\S|__\S|^\[\[(tengah|kanan|rata)\]\]/m.test(q.q || ''));
     const prevHtml = (q) => (hasPrev(q) ? qBodyWith(q.q, q.imgs || [], edImg) : '');
     const tbHtml = (i) => '<div class="snx-tb"><button type="button" class="snx-btn" data-act="fmtb" data-i="' + i + '" title="Tebal (Ctrl+B)" aria-label="Tebal" onmousedown="event.preventDefault()"><b>B</b></button>' +
       '<button type="button" class="snx-btn" data-act="fmti" data-i="' + i + '" title="Miring (Ctrl+I)" aria-label="Miring" onmousedown="event.preventDefault()"><i>I</i></button>' +
-      '<button type="button" class="snx-btn" data-act="merge" data-i="' + i + '" title="Gabungkan baris pada teks terpilih (atau seluruh teks bila tidak ada yang dipilih) menjadi satu paragraf" onmousedown="event.preventDefault()">Gabung teks</button>' +
-      '<span style="font-size:11px;color:#64748b">**tebal** dan __miring__</span></div>';
-    function mergeLines(t) {
-      const out = []; let buf = ''; const flush = () => { if (buf) { out.push(buf); buf = ''; } };
-      t.split(/\r?\n/).forEach((l) => { const x = l.trim(); if (!x) { flush(); out.push(''); } else if (/^\[\[gambar:\d+\]\]$/.test(x)) { flush(); out.push(x); } else buf = buf ? buf + ' ' + x : x; });
-      flush(); return out.join('\n');
-    }
+      '<button type="button" class="snx-btn" data-act="all" data-i="' + i + '" title="Rata kiri" aria-label="Rata kiri" onmousedown="event.preventDefault()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h12M3 18h16"/></svg></button>' + '<button type="button" class="snx-btn" data-act="alc" data-i="' + i + '" title="Rata tengah" aria-label="Rata tengah" onmousedown="event.preventDefault()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M6 12h12M4 18h16"/></svg></button>' + '<button type="button" class="snx-btn" data-act="alr" data-i="' + i + '" title="Rata kanan" aria-label="Rata kanan" onmousedown="event.preventDefault()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M9 12h12M5 18h16"/></svg></button>' + '<button type="button" class="snx-btn" data-act="alj" data-i="' + i + '" title="Rata kiri-kanan" aria-label="Rata kiri-kanan" onmousedown="event.preventDefault()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>' + '<span style="font-size:11px;color:#64748b">**tebal**, __miring__. Rata teks berlaku per baris.</span></div>';
     function fmtApply(i, kind) {
       const q = S0().questions[i]; const ta = box.querySelector('textarea[data-f="q"][data-i="' + i + '"]'); if (!q || !ta) return;
       const v = q.q || ''; let a = ta.selectionStart, b = ta.selectionEnd;
       if (a === 0 && b === 0 && typeof q._caret === 'number') a = b = Math.min(q._caret, v.length);
-      if (kind === 'merge') {
-        const all = a === b, s0 = all ? 0 : a, e0 = all ? v.length : b, mid = mergeLines(v.slice(s0, e0));
-        q.q = v.slice(0, s0) + mid + v.slice(e0); a = s0; b = s0 + mid.length;
+      if (kind.charAt(0) === 'a') {
+        // Rata teks: tambah/ganti penanda di awal tiap baris yang terkena pilihan.
+        const mk = { all: '', alc: '[[tengah]] ', alr: '[[kanan]] ', alj: '[[rata]] ' }[kind];
+        const ls = a > 0 ? v.lastIndexOf('\n', a - 1) + 1 : 0, bb = (b > a && v.charAt(b - 1) === '\n') ? b - 1 : b; let le = v.indexOf('\n', bb); if (le < 0) le = v.length;
+        const blk = v.slice(ls, le).split('\n').map((l) => mk + l.replace(/^\[\[(tengah|kanan|rata)\]\][ \t]?/, '')).join('\n');
+        q.q = v.slice(0, ls) + blk + v.slice(le); a = ls; b = ls + blk.length;
       } else {
         const m = kind === 'b' ? '**' : '__';
         if (a !== b && a >= 2 && v.slice(a - 2, a) === m && v.slice(b, b + 2) === m) { q.q = v.slice(0, a - 2) + v.slice(a, b) + v.slice(b + 2); a -= 2; b -= 2; }
@@ -12767,7 +12777,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act, i = +b.dataset.i, s = S0();
       if (a === 'cancel') { if (!busy && (!totalQ() && !D.title || confirm('Tutup editor? Perubahan yang belum disimpan akan hilang.'))) el.close(); }
       else if (a === 'fmtb' || a === 'fmti') fmtApply(i, a === 'fmtb' ? 'b' : 'i');
-      else if (a === 'merge') fmtApply(i, 'merge');
+      else if (a === 'all' || a === 'alc' || a === 'alr' || a === 'alj') fmtApply(i, a);
       else if (a === 'addq') { s.questions.push(blankQ()); draw(); const cs = box.querySelectorAll('.snx-q'); if (cs.length) cs[cs.length - 1].scrollIntoView({ block: 'center' }); }
       else if (a === 'delq') { if (confirm('Hapus soal ini?')) { const q = s.questions[i]; (q.imgs || []).forEach((e0) => { if (e0._prev) URL.revokeObjectURL(e0._prev); }); s.questions.splice(i, 1); draw(); } }
       else if (a === 'addopt') { const q = s.questions[i]; if (q.opts.length < (q.t === 'kat' ? 8 : 5)) { q.opts.push(''); if (q.t === 'kat') q.vals.push(-1); draw(); } }
