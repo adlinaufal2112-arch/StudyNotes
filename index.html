@@ -12179,7 +12179,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       if (out === null) return all;
       math.push(out); return '\u0001' + (math.length - 1) + '\u0001';
     });
-    return fmtStyle(t).replace(/\u0001(\d+)\u0001/g, (all, n) => math[+n]);
+    return fmtStyle(t.replace(/\r?\n?(\u0001\d+\u0001)\r?\n?/g, (all, x) => (math[+x.slice(1, -1)].startsWith('<span class=\"katex-display') ? x : all))).replace(/\u0001(\d+)\u0001/g, (all, n) => math[+n]);
   };
   function qBodyWith(text, list, mk) {
     const re = /\[\[gambar:(\d+)\]\]/g; text = text || '';
@@ -12257,7 +12257,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
           return '<div style="padding:12px 0;border-top:1px solid rgba(201,162,75,.18)"><p style="font-size:13.5px;color:#f6f0dc;white-space:pre-wrap"><b>' + (k + 1) + '.</b> ' + qBody(q) + '</p>' +
             '<p style="font-size:12.5px;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + fmtTxt(esc(ansTxt(q, st.a[k]))) + '</p>' + optPick(q, st.a[k]) +
             (good ? '' : '<p style="font-size:12.5px;color:#4ade80">Kunci: ' + fmtTxt(esc(keyTxt(q))) + '</p>' + optPick(q, keyVal(q))) +
-            (q.exp ? '<p style="font-size:12.5px;color:#a7b3a3;margin-top:4px">Pembahasan: ' + fmtTxt(esc(q.exp)) + '</p>' : '') + '</div>'; }).join('') + '</div>' +
+            (q.exp ? '<p style="font-size:12.5px;color:#a7b3a3;margin-top:4px">Pembahasan: ' + '<span style="display:block;white-space:pre-wrap">' + fmtTxt(esc(q.exp)) + '</span></p>' : '') + '</div>'; }).join('') + '</div>' +
         '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="snp-btn" id="snpDone">Selesai</button></div>';
       hydrate(box);
       box.querySelector('#snpDone').onclick = () => el.close();
@@ -12274,7 +12274,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         '<p class="snp-qt" style="font-size:16px;line-height:1.65;margin-top:4px;white-space:pre-wrap">' + qBody(q) + '</p>' +
         (kat ? q.opts.map((o, k) => '<div class="snp-kat"><p><b>' + (k + 1) + '.</b> ' + fmtTxt(esc(o)) + '</p><div class="snp-kb"><button class="snp-opt ' + (picked[k] === 1 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="1" aria-pressed="' + (picked[k] === 1) + '">Benar</button><button class="snp-opt ' + (picked[k] === 0 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="0" aria-pressed="' + (picked[k] === 0) + '">Salah</button></div></div>').join('') : q.opts.map((o, k) => { const on = pgk ? picked.includes(k) : k === picked;
           return '<button class="snp-opt ' + (reveal ? (k === q.key ? 'ok' : (k === picked ? 'bad' : '')) : (on ? 'sel' : '')) + '" data-k="' + k + '" aria-pressed="' + on + '"><b>' + L(k) + '.</b> ' + fmtTxt(esc(o)) + optImg(q, k) + '</button>'; }).join('')) +
-        (reveal && q.exp ? '<p style="margin-top:12px;font-size:13px;color:#cdd6c9;line-height:1.6"><b>Pembahasan:</b> ' + fmtTxt(esc(q.exp)) + '</p>' : '') +
+        (reveal && q.exp ? '<p style="margin-top:12px;font-size:13px;color:#cdd6c9;line-height:1.6"><b>Pembahasan:</b> ' + '<span style="display:block;white-space:pre-wrap">' + fmtTxt(esc(q.exp)) + '</span></p>' : '') +
         (tryout ? '<div class="snp-nav">' + qs.map((qq, k) => '<button class="' + (answered(qq, st.a[k]) ? 'done ' : '') + (k === st.i ? 'cur' : '') + '" data-n="' + k + '">' + (k + 1) + '</button>').join('') + '</div>' : '') +
         '<div class="snp-ft" style="display:flex;justify-content:space-between;gap:8px;margin-top:16px"><button class="snp-btn ghost" id="snpP"' + (st.i === 0 ? ' disabled' : '') + '>Sebelumnya</button>' +
         (st.i === qs.length - 1 ? '<button class="snp-btn" id="snpF">Selesai dan lihat skor</button>' : '<button class="snp-btn" id="snpN">Berikutnya</button>') + '</div>';
@@ -12350,7 +12350,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       return '<div style="padding:12px 0;border-top:1px solid rgba(201,162,75,.18)"><p style="font-size:13.5px;color:#f6f0dc;white-space:pre-wrap"><b>' + (k + 1) + '.</b> ' + qBody(q) + '</p>' +
         '<p style="font-size:12.5px;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + fmtTxt(esc(ansTxt(q, a))) + '</p>' + optPick(q, a) +
         (good ? '' : '<p style="font-size:12.5px;color:#4ade80">Kunci: ' + fmtTxt(esc(keyTxt(q))) + '</p>' + optPick(q, keyVal(q))) +
-        (q.exp ? '<p style="font-size:12.5px;color:#a7b3a3;margin-top:4px">Pembahasan: ' + fmtTxt(esc(q.exp)) + '</p>' : '') + '</div>'; }).join('');
+        (q.exp ? '<p style="font-size:12.5px;color:#a7b3a3;margin-top:4px">Pembahasan: ' + '<span style="display:block;white-space:pre-wrap">' + fmtTxt(esc(q.exp)) + '</span></p>' : '') + '</div>'; }).join('');
   }
   async function openTryoutDL(it) {
     const subs = (it.subtests || []).filter((s) => (s.questions || []).length);
@@ -12752,7 +12752,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
           '<input type="text" data-f="opt" data-i="' + i + '" data-k="' + k + '" value="' + esc(o) + '" placeholder="Opsi ' + L(k) + '" style="' + inp + ';flex:1;min-width:160px">' + optTb(i, k) +
           (q.opts.length > 2 ? '<button type="button" class="snx-btn" data-act="delopt" data-i="' + i + '" data-k="' + k + '" aria-label="Hapus opsi ' + L(k) + '">×</button>' : '') + oimgHtml(q, i, k) + optPv(o, i, k) + '</div>').join('')) +
         (q.opts.length < (kat ? 8 : 5) ? '<button type="button" class="snx-btn" style="margin-top:8px" data-act="addopt" data-i="' + i + '">' + (kat ? '+ Pernyataan' : '+ Opsi') + '</button>' : '') +
-        '<textarea data-f="exp" data-i="' + i + '" rows="2" placeholder="Pembahasan (opsional)" style="' + inp + ';margin-top:10px">' + esc(q.exp || '') + '</textarea></div>';
+        '<textarea data-f="exp" data-i="' + i + '" rows="5" placeholder="Pembahasan (opsional)" style="' + inp + ';margin-top:10px">' + esc(q.exp || '') + '</textarea>' +
+        '<div data-epv="' + i + '" style="white-space:pre-wrap;overflow-x:auto;font-size:13px;color:#475569;margin-top:6px;' + (hasFmt(q.exp) ? '' : 'display:none') + '">' + fmtTxt(esc(q.exp || '')) + '</div></div>';
     }
 
     function draw() {
@@ -12782,7 +12783,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const t = e.target, f = t.dataset.f; if (!f) return; const i = +t.dataset.i;
       if (f === 'title') D.title = t.value; else if (f === 'desc') D.desc = t.value; else if (f === 'deadline') D.deadline = fromInput(t.value); else if (f === 'openAt') D.openAt = fromInput(t.value);
       else if (f === 'sname') S0().name = t.value; else if (f === 'smin') S0().minutes = Number(t.value) || 0;
-      else if (f === 'q') { const qq = S0().questions[i]; qq.q = t.value; qq._caret = t.selectionStart; const pv = box.querySelector('[data-pv="' + i + '"]'); if (pv) { const sh = hasPrev(qq); pv.style.display = sh ? '' : 'none'; if (sh) { pv.innerHTML = prevHtml(qq); hydrate(pv); } } } else if (f === 'exp') S0().questions[i].exp = t.value;
+      else if (f === 'q') { const qq = S0().questions[i]; qq.q = t.value; qq._caret = t.selectionStart; const pv = box.querySelector('[data-pv="' + i + '"]'); if (pv) { const sh = hasPrev(qq); pv.style.display = sh ? '' : 'none'; if (sh) { pv.innerHTML = prevHtml(qq); hydrate(pv); } } } else if (f === 'exp') { S0().questions[i].exp = t.value; const pv = box.querySelector('[data-epv="' + i + '"]'); if (pv) { pv.style.display = hasFmt(t.value) ? '' : 'none'; pv.innerHTML = fmtTxt(esc(t.value)); } }
       else if (f === 'opt') { const k = +t.dataset.k; S0().questions[i].opts[k] = t.value; const pv = box.querySelector('[data-opv="' + i + '_' + k + '"]'); if (pv) { pv.style.display = hasFmt(t.value) ? '' : 'none'; pv.innerHTML = 'Pratinjau: ' + fmtTxt(esc(t.value)); } }
     });
     ['keyup', 'click', 'focusout', 'select'].forEach((ev) => box.addEventListener(ev, (e) => {
