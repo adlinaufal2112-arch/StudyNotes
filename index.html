@@ -3211,7 +3211,7 @@
             }
             // Kolom milik server (akses PDF, status referral, peran) tidak boleh ditulis dari browser non-admin.
             if (colName === 'sn_users' && payload && window.__SN_IS_ADMIN__ !== true) {
-              const { purchasedIds: _p1, referralDiscountUsed: _p2, referralDiscountActive: _p3, role: _p4, premiumUntil: _p5, premiumPlan: _p6, ...safe } = payload;
+              const { purchasedIds: _p1, referralDiscountUsed: _p2, referralDiscountActive: _p3, role: _p4, premiumUntil: _p5, premiumPlan: _p6, coins: _p7, coinUnlocks: _p8, ...safe } = payload;
               payload = safe;
             }
             try {
@@ -11903,6 +11903,12 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 .snx-tb{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}
 .snx-img{display:block;max-width:100%;max-height:220px;border-radius:10px;border:1px solid #e2e8f0;background:#fff}
 .snx-foot{position:sticky;bottom:-20px;margin:18px -20px -20px;padding:12px 20px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;border-top:1px solid #e2e8f0;border-radius:0 0 24px 24px}
+.snp-coin{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+.snp-coinbal{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:99px;background:rgba(201,162,75,.14);border:1px solid rgba(201,162,75,.35);color:#e9cf86;font:700 12.5px "Plus Jakarta Sans",Inter,sans-serif}.snp-coinbal b{font-size:17px;color:#f6f0dc}
+.snp-packs{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:14px}
+.snp-pack{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:14px;border:1px solid rgba(201,162,75,.25);background:rgba(255,255,255,.04);color:#f1ead6;cursor:pointer;text-align:left}
+.snp-pack b{font:800 15px "Plus Jakarta Sans",Inter,sans-serif}.snp-pack span{font-size:13px;color:#e9cf86}.snp-pack small{font-size:11px;color:#a7b3a3}
+.snp-pack.on{border-color:#e9cf86;background:rgba(201,162,75,.16)}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 </style>
 
@@ -11935,6 +11941,9 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   const me = () => getActiveUserRecord();
   const isPrem = (u) => Boolean(u && (u.role === 'admin' || isAdminEmail(u.email) || Number(u.premiumUntil || 0) > Date.now()));
   const isAdm = (u) => Boolean(u && (u.role === 'admin' || isAdminEmail(u.email)));
+  // COIN: 1 COIN = Rp2.000. Membuka TryOut yang sudah lewat tenggat = 4 COIN. Saldo hanya diubah server.
+  const COIN_PRICE = 2000, UNLOCK_COST = 4;
+  const coinsOf = (u) => Math.max(0, Math.floor(Number((u && u.coins) || 0)));
   const realPlans = () => (window.PREMIUM_PLANS || []).filter((p) => !p.deleted);
   const plans = () => { const l = realPlans(); return l.length ? l : DEFAULT_PLANS; };
   const livePlans = () => plans().filter((p) => p.active !== false).sort((a, b) => a.price - b.price);
@@ -12035,6 +12044,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const cnt = (t) => items().filter((i) => i.type === t && jn(i) === S.jn).length;
     return '<section class="snp-hero"><div class="snp-crown"><i data-lucide="crown" class="w-5 h-5"></i></div>' +
       '<h1 class="snp-serif">Selamat belajar, ' + esc(String(u.name || '').split(' ')[0]) + '.</h1><p>' + esc(status) + '</p>' +
+      '<div class="snp-coin"><span class="snp-coinbal"><i data-lucide="coins" class="w-4 h-4"></i><b>' + coinsOf(u) + '</b> COIN</span><button type="button" class="snp-btn ghost snp-sm" onclick="SNPremium.coin()">Beli COIN</button><span class="snp-sub">1 COIN = ' + formatRupiah(COIN_PRICE) + '. ' + UNLOCK_COST + ' COIN membuka satu TryOut yang sudah lewat tenggat.</span></div>' +
       '<div class="snp-stats">' + Object.keys(TYPES).map((t) => '<div><b>' + cnt(t) + '</b>' + TYPES[t].label + '</div>').join('') + '</div>' +
       '<div class="snp-jn" role="group" aria-label="Pilih jenjang">' + ['SMP', 'SMA'].map((j) => '<button type="button" aria-pressed="' + (S.jn === j) + '" onclick="SNPremium.jn(\'' + j + '\')">' + j + '</button>').join('') + '</div>' +
       (adm ? '<div style="margin-top:18px"><button class="snp-btn ghost" onclick="openAdminDashboard();switchAdminTab(\'premium\')">Kelola Premium</button></div>' : '') +
@@ -12095,7 +12105,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     return '<article class="snp-card"><div><span class="snp-chip">' + esc(jn(i)) + '</span><span class="snp-chip">' + esc(i.subject || '-') + '</span>' + (i.type === 'soal' && i.category ? '<span class="snp-chip">' + esc(i.category) + '</span>' : '') + (i.type === 'soal' ? '<span class="snp-chip">Kode ' + esc(codeOf(i)) + '</span>' : '') + (lock ? '<span class="snp-chip">Terkunci, dibuka dalam ' + leftTxt(tryOpen(i) - nowMs()) + '</span>' : (dl ? '<span class="snp-chip">' + (shut ? 'Ditutup' : 'Sisa ' + leftTxt(dl - nowMs())) + '</span>' : '')) + '</div>' +
       '<h3>' + esc(i.title) + '</h3><p>' + esc(i.desc || '') + '</p>' +
       '<div class="snp-meta"><span>' + esc(meta) + (best != null ? (meta ? ', ' : '') + 'skor terbaik ' + best : '') + '</span>' +
-      '<button class="snp-btn" style="padding:8px 14px;font-size:12px" onclick="SNPremium.open(\'' + esc(i.id) + '\')">' + (lock ? 'Terkunci' : (legacyQ ? 'Kerjakan' : (shut ? 'Lihat Hasil' : TYPES[i.type].cta))) + '</button>' + (legacyQ && i.file ? '<button class="snp-btn ghost" style="padding:8px 14px;font-size:12px" onclick="SNPremium.open(\'' + esc(i.id) + '\', true)">PDF</button>' : '') + '</div></article>';
+      '<button class="snp-btn" style="padding:8px 14px;font-size:12px" onclick="SNPremium.open(\'' + esc(i.id) + '\')">' + (lock ? 'Terkunci' : (legacyQ ? 'Kerjakan' : (shut ? 'Hasil / Susulan' : TYPES[i.type].cta))) + '</button>' + (legacyQ && i.file ? '<button class="snp-btn ghost" style="padding:8px 14px;font-size:12px" onclick="SNPremium.open(\'' + esc(i.id) + '\', true)">PDF</button>' : '') + '</div></article>';
   }
 
   /* ---------- Skor ---------- */
@@ -12269,11 +12279,11 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const end = '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">';
       try {
         await cfg.send(st.a);
-        box.innerHTML = '<h3 class="snp-serif" style="font-size:28px;color:#f6f0dc">Jawaban terkirim</h3><p class="snp-sub" style="margin-top:8px">' + esc(cfg.title) + '. Nilai (metode IRT) dan pembahasan keluar otomatis setelah tenggat, ' + esc(fmtDT(dl)) + '.</p>' + end + '<button class="snp-btn" id="snpDone">Selesai</button></div>';
+        box.innerHTML = '<h3 class="snp-serif" style="font-size:28px;color:#f6f0dc">Jawaban terkirim</h3><p class="snp-sub" style="margin-top:8px">' + esc(cfg.title) + (cfg.late ? '. Nilai dan pembahasan susulan bisa dilihat di halaman TryOut ini.' : '. Nilai (metode IRT) dan pembahasan keluar otomatis setelah tenggat, ' + esc(fmtDT(dl)) + '.') + '</p>' + end + '<button class="snp-btn" id="snpDone">Selesai</button></div>';
         box.querySelector('#snpDone').onclick = () => el.close();
       } catch (e) {
         const final = e && (e.status === 409 || e.status === 403);
-        box.innerHTML = '<h3 class="snp-serif" style="font-size:24px;color:#f6f0dc">' + (final ? 'Jawaban tidak dikirim' : 'Jawaban belum terkirim') + '</h3><p class="snp-sub" style="margin-top:8px">' + esc(e && e.message ? e.message : 'Cek koneksi internetmu.') + (final ? '' : ' Jawabanmu masih tersimpan di layar ini. Kirim ulang selama tenggat belum lewat, jangan tutup jendela ini.') + '</p>' + end + (final ? '' : '<button class="snp-btn" id="snpRetry">Kirim ulang</button>') + '<button class="snp-btn ghost" id="snpDone">Tutup</button></div>';
+        box.innerHTML = '<h3 class="snp-serif" style="font-size:24px;color:#f6f0dc">' + (final ? 'Jawaban tidak dikirim' : 'Jawaban belum terkirim') + '</h3><p class="snp-sub" style="margin-top:8px">' + esc(e && e.message ? e.message : 'Cek koneksi internetmu.') + (final ? '' : (cfg.late ? ' Jawabanmu masih tersimpan di layar ini. Kirim ulang, jangan tutup jendela ini.' : ' Jawabanmu masih tersimpan di layar ini. Kirim ulang selama tenggat belum lewat, jangan tutup jendela ini.')) + '</p>' + end + (final ? '' : '<button class="snp-btn" id="snpRetry">Kirim ulang</button>') + '<button class="snp-btn ghost" id="snpDone">Tutup</button></div>';
         box.querySelector('#snpDone').onclick = () => el.close();
         const rb = box.querySelector('#snpRetry'); if (rb) rb.onclick = sendAnswers;
       }
@@ -12352,6 +12362,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         '<p class="snp-sub" style="margin-top:6px">' + qs.length + ' soal, ' + cfg.minutes + ' menit.</p>' +
         '<ul style="margin:14px 0 0 18px;font-size:13.5px;line-height:1.7;color:#cdd6c9;list-style:disc">' +
         (dl ? '<li><b style="color:#e9cf86">TryOut bisa dicicil kapan saja</b>, subtes demi subtes, asal tidak melewati tenggat ' + esc(fmtDT(dl)) + '. Tiap subtes hanya bisa dikirim satu kali.</li>' : '') +
+        (cfg.late ? '<li><b style="color:#e9cf86">Pengerjaan susulan.</b> Tenggat sudah lewat dan TryOut ini sudah kamu buka dengan ' + UNLOCK_COST + ' COIN. Tiap subtes hanya bisa dikirim satu kali dan nilainya tidak masuk peringkat.</li>' : '') +
         '<li>Tampilan akan berubah menjadi layar penuh saat kamu menekan Mulai.</li>' +
         '<li>Waktu mulai berjalan saat kamu menekan Mulai dan tidak bisa dijeda.</li>' +
         '<li><b style="color:#fb7185">Keluar dari web, pindah aplikasi, atau membuka tab baru akan langsung mengulang pengerjaan dari awal</b> dengan jawaban kosong, sedangkan waktu terus berjalan.</li></ul>' +
@@ -12428,17 +12439,59 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const groups = [];
     subs.forEach((s) => { let g = groups.find((x) => x.n === s.group); if (!g) { g = { n: s.group, l: [] }; groups.push(g); } g.l.push(s); });
 
+    /* ---------- Susulan: buka TryOut lewat tenggat dengan COIN ---------- */
+    const redraw = () => { if (!document.body.contains(box)) return; if (info.status === 'final' || info.unlocked) drawResult(); else drawWait(); };
+    function lateBlock() {
+      const sent = info.submitted || {};
+      if (!subs.some((s) => !sent[s.id])) return '';
+      const css = 'margin-top:14px;padding:14px 16px;border-radius:16px;border:1px solid rgba(201,162,75,.4);background:rgba(201,162,75,.08);font-size:12.5px;line-height:1.65;color:#cdd6c9';
+      if (info.unlocked) return '<div style="' + css + '"><b style="color:#e9cf86">TryOut susulan terbuka.</b> Kerjakan subtes yang belum terkirim kapan saja. Tiap subtes hanya bisa dikirim satu kali dan nilainya tidak masuk peringkat.</div>';
+      const bal = coinsOf(me());
+      return '<div style="' + css + '"><b style="color:#e9cf86">Tenggat sudah lewat.</b> TryOut ini masih bisa dikerjakan dengan membukanya memakai ' + UNLOCK_COST + ' COIN (' + formatRupiah(UNLOCK_COST * COIN_PRICE) + '). Sekali buka, semua subtes yang belum kamu kirim bisa dikerjakan. COIN yang terpakai tidak dikembalikan, dan nilai susulan tidak masuk peringkat.' +
+        '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px"><span class="snp-coinbal"><b>' + bal + '</b> COIN kamu</span>' +
+        (bal >= UNLOCK_COST ? '<button class="snp-btn snp-sm" id="snpUnlock">Buka dengan ' + UNLOCK_COST + ' COIN</button>' : '<button class="snp-btn snp-sm" id="snpUnlockBuy">Beli COIN</button><span class="snp-sub">Kurang ' + (UNLOCK_COST - bal) + ' COIN.</span>') + '</div></div>';
+    }
+    async function doUnlock() {
+      if (!confirm('Buka TryOut ini dengan ' + UNLOCK_COST + ' COIN? COIN yang terpakai tidak dikembalikan.')) return;
+      const b = box.querySelector('#snpUnlock'); if (b) { b.disabled = true; b.textContent = 'Memproses...'; }
+      try {
+        const r = await api({ tryout: 'unlock', itemId: it.id });
+        info.unlocked = true;
+        const u = me(); if (u && r && r.coins != null) u.coins = Number(r.coins);
+        showToast('TryOut terbuka. ' + UNLOCK_COST + ' COIN terpakai.');
+      } catch (e) {
+        showToast(e && e.status === 402 ? 'COIN kamu tidak cukup. Beli COIN dulu.' : (e && e.message ? e.message : 'Gagal membuka TryOut.'));
+      }
+      redraw();
+    }
+    function startLate(sid) {
+      const s = subs.find((x) => x.id === sid); if (!s) return;
+      if (!info.unlocked) { showToast('Buka TryOut dengan COIN dulu.'); return; }
+      runQuiz({ key: it.id + ':' + s.id, title: it.title + ' · ' + s.name, qs: s.questions, minutes: s.minutes, tryout: true, late: true,
+        send: async (answers) => {
+          const r = await api({ tryout: 'submit', itemId: it.id, subtestId: s.id, answers, late: true });
+          info.submitted = info.submitted || {}; info.submitted[s.id] = { submittedAt: r.submittedAt || nowMs(), late: true };
+          if (r.result) { info.results = info.results || {}; info.results[s.id] = Object.assign({ late: true }, r.result); info.answers = info.answers || {}; info.answers[s.id] = answers; }
+        },
+        onClose: () => redraw() });
+    }
+    function bindLate() {
+      const ub = box.querySelector('#snpUnlock'); if (ub) ub.onclick = doUnlock;
+      const bb = box.querySelector('#snpUnlockBuy'); if (bb) bb.onclick = () => coinModal(() => redraw());
+      box.querySelectorAll('[data-late]').forEach((b) => { b.onclick = () => startLate(b.dataset.late); });
+    }
+
     function drawResult() {
       const rs = info.results || {};
       const got = subs.filter((s) => rs[s.id]);
       const avg = it.category === 'UTBK' && got.length ? Math.round(got.reduce((n, s) => n + rs[s.id].score, 0) / got.length) : null;
       box.innerHTML = head('<p class="snp-sub" style="margin-top:4px">Ditutup ' + esc(fmtDT(dl)) + '. Nilai dihitung otomatis dengan metode IRT, skala 200 sampai 800.</p>') +
         (avg != null ? '<div style="margin-top:14px"><span class="snp-sub">Rata-rata skor UTBK dari ' + got.length + ' subtes yang kamu kerjakan</span><div class="snp-serif" style="font-size:44px;color:#e9cf86;line-height:1.1">' + avg + '</div></div>' : '') +
-        (got.length ? '' : '<p class="snp-sub" style="margin-top:14px">Kamu tidak mengirim jawaban untuk TryOut ini sebelum tenggat.</p>') +
+        (got.length || Object.keys(info.submitted || {}).length ? '' : '<p class="snp-sub" style="margin-top:14px">Kamu tidak mengirim jawaban untuk TryOut ini sebelum tenggat.</p>') + lateBlock() +
         subjectSections(groups, (s) => { const r = rs[s.id]; const sent = info.submitted && info.submitted[s.id];
-          return r ? { sub: r.correct + ' benar dari ' + r.total + ' soal · peringkat ' + r.rank + ' dari ' + r.participants + ' peserta' + (r.participants < 10 ? ' · perkiraan (peserta sedikit)' : ''), right: '<span class="snp-score">' + r.score + '</span>' + (info.answers && info.answers[s.id] ? '<button class="snp-btn snp-sm" data-r="' + esc(s.id) + '">Pembahasan</button>' : '') }
-            : { sub: sent ? 'Jawaban terkirim, hasil belum tersedia.' : 'Tidak dikerjakan.', right: '' }; }, true);
-      bindX(); bindInfo(box);
+          return r ? { sub: r.correct + ' benar dari ' + r.total + ' soal' + (r.late ? ' · susulan, tidak masuk peringkat' : ' · peringkat ' + r.rank + ' dari ' + r.participants + ' peserta' + (r.participants < 10 ? ' · perkiraan (peserta sedikit)' : '')), right: '<span class="snp-score">' + r.score + '</span>' + (info.answers && info.answers[s.id] ? '<button class="snp-btn snp-sm" data-r="' + esc(s.id) + '">Pembahasan</button>' : '') }
+            : { sub: sent ? 'Jawaban terkirim, hasil belum tersedia.' : (info.unlocked ? 'Belum dikerjakan.' : 'Tidak dikerjakan.'), right: (!sent && info.unlocked) ? '<button class="snp-btn snp-sm" data-late="' + esc(s.id) + '">Mulai</button>' : '' }; }, true);
+      bindX(); bindInfo(box); bindLate();
       box.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
         const s = subs.find((x) => x.id === b.dataset.r); if (!s) return;
         const ov = overlay('', 'wide'); const bx = ov.firstChild;
@@ -12447,14 +12500,14 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       });
     }
     function drawWait() {
-      box.innerHTML = head('<p class="snp-sub" style="margin-top:8px">Tenggat sudah lewat. Nilai IRT sedang dihitung, buka lagi dalam beberapa menit.</p>') + '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="snp-btn" id="snpRe">Muat ulang</button></div>';
-      bindX(); box.querySelector('#snpRe').onclick = () => { el.close(); openTryoutDL(it); };
+      box.innerHTML = head('<p class="snp-sub" style="margin-top:8px">Tenggat sudah lewat. Nilai IRT sedang dihitung, buka lagi dalam beberapa menit.</p>') + lateBlock() + '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="snp-btn" id="snpRe">Muat ulang</button></div>';
+      bindX(); bindLate(); box.querySelector('#snpRe').onclick = () => { el.close(); openTryoutDL(it); };
     }
     function drawOpen() {
       const sent = info.submitted || {};
       const done = subs.filter((s) => sent[s.id]).length;
       box.innerHTML = head('<p class="snp-sub" style="margin-top:4px">' + done + ' dari ' + subs.length + ' subtes sudah dikirim. Tiap subtes punya timer sendiri dan hanya bisa dikirim satu kali.' + (it.category === 'TKA' ? ' Kerjakan 3 mapel wajib dan 2 mapel pilihan sesuai rencanamu.' : '') + '</p>' +
-        '<p style="margin-top:8px;font-size:13px;color:#e9cf86">Tenggat: ' + esc(fmtDT(dl)) + ' (sisa <span id="snpLeft"></span>). Setelah tenggat TryOut tertutup otomatis dan nilai keluar otomatis.</p>' +
+        '<p style="margin-top:8px;font-size:13px;color:#e9cf86">Tenggat: ' + esc(fmtDT(dl)) + ' (sisa <span id="snpLeft"></span>). Setelah tenggat nilai IRT keluar otomatis. Bila terlewat, TryOut tetap bisa dikerjakan susulan dengan membukanya memakai ' + UNLOCK_COST + ' COIN (tanpa masuk peringkat).</p>' +
         '<div style="margin-top:12px;padding:12px 14px;border-radius:14px;border:1px solid rgba(201,162,75,.35);background:rgba(201,162,75,.08);font-size:12.5px;line-height:1.65;color:#cdd6c9"><b style="color:#e9cf86">Penting.</b> TryOut ini bisa dicicil kapan saja, satu subtes per kesempatan, asal tidak melewati tenggat. Saat mengerjakan, tampilan menjadi layar penuh. Keluar dari web atau membuka tab baru akan langsung mengulang subtes itu dari awal dengan jawaban kosong, sedangkan waktu terus berjalan.</div>') +
         subjectSections(groups, (s) => { const ok = sent[s.id];
           return { sub: s.questions.length + ' soal · ' + s.minutes + ' menit' + (ok ? ' · terkirim ' + esc(fmtDT(ok.submittedAt)) : ''), right: ok ? '<span class="snp-chip">Terkirim</span>' : '<button class="snp-btn snp-sm" data-s="' + esc(s.id) + '">Mulai</button>' }; }, false);
@@ -12471,7 +12524,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       });
     }
     if (info.status === 'locked') { box.innerHTML = head('<p class="snp-sub" style="margin-top:8px">TryOut ini terkunci dan dibuka otomatis pada ' + esc(fmtDT(info.openAt)) + '.</p>'); bindX(); return; }
-    if (info.status === 'final') drawResult();
+    if (info.status === 'final' || (nowMs() >= dl && info.unlocked)) drawResult();
     else if (nowMs() >= dl) drawWait();
     else drawOpen();
   }
@@ -12562,6 +12615,70 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     showToast('Pembayaran belum terkonfirmasi. Jika sudah membayar, Premium aktif otomatis dalam beberapa menit.');
   }
 
+  /* ---------- COIN: beli lewat Midtrans, dipakai untuk membuka TryOut susulan ---------- */
+  const COIN_PACKS = [4, 8, 12, 20];
+  let coinBusy = false;
+  function coinModal(onDone) {
+    const u = me(); const A = window.__SN_AUTH__;
+    if (!u || !A || !A.currentEmail()) { openAuthModal('login'); showToast('Masuk dulu untuk membeli COIN.'); return; }
+    const el = overlay('', ''); const box = el.firstChild;
+    let qty = UNLOCK_COST;
+    const cap = (v) => Math.min(500, Math.max(0, Math.floor(Number(v) || 0)));
+    const setSel = () => {
+      box.querySelectorAll('[data-n]').forEach((b) => b.classList.toggle('on', Number(b.dataset.n) === qty));
+      const t = box.querySelector('#snpTot'); if (t) t.textContent = formatRupiah(qty * COIN_PRICE);
+    };
+    box.innerHTML = '<div style="display:flex;justify-content:space-between;gap:10px"><div><h3 style="font:800 17px/1.35 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc">Beli COIN</h3><p class="snp-sub" style="margin-top:4px">1 COIN = ' + formatRupiah(COIN_PRICE) + '. Saldo kamu ' + coinsOf(u) + ' COIN.</p></div>' +
+      '<button id="snpX" aria-label="Tutup" style="background:none;border:0;color:#a7b3a3;font-size:24px;cursor:pointer;align-self:flex-start">×</button></div>' +
+      '<div class="snp-packs">' + COIN_PACKS.map((n) => '<button type="button" class="snp-pack" data-n="' + n + '"><b>' + n + ' COIN</b><span>' + formatRupiah(n * COIN_PRICE) + '</span>' + (n % UNLOCK_COST === 0 ? '<small>' + (n / UNLOCK_COST) + ' TryOut susulan</small>' : '') + '</button>').join('') + '</div>' +
+      '<label class="snp-f" style="color:#a7b3a3;margin-top:14px">Atau jumlah lain (1 sampai 500)<input id="snpQty" type="number" inputmode="numeric" min="1" max="500" step="1" value="' + qty + '"></label>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px"><div><span class="snp-sub">Total bayar</span><div class="snp-serif" id="snpTot" style="font-size:28px;color:#f6f0dc"></div></div><button class="snp-btn" id="snpPay">Bayar</button></div>' +
+      '<p class="snp-sub" style="margin-top:12px;font-size:12px">COIN yang sudah dibeli tidak bisa diuangkan kembali.</p>';
+    setSel();
+    box.querySelector('#snpX').onclick = () => el.close();
+    box.querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => { qty = Number(b.dataset.n); box.querySelector('#snpQty').value = qty; setSel(); }; });
+    box.querySelector('#snpQty').oninput = (e) => { qty = cap(e.target.value); setSel(); };
+    box.querySelector('#snpPay').onclick = async () => {
+      if (coinBusy) return;
+      if (qty < 1) { showToast('Isi jumlah COIN antara 1 sampai 500.'); return; }
+      coinBusy = true;
+      const btn = box.querySelector('#snpPay'); btn.disabled = true; btn.textContent = 'Menyiapkan...';
+      const before = coinsOf(me());
+      try {
+        const token = await A.getIdToken();
+        const [snap, resp] = await Promise.all([loadMidtransSnap(), fetch('/api/midtrans-token', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ coinQty: qty }) })]);
+        const data = await resp.json().catch(() => ({}));
+        if (data && data.serverNow) skew = data.serverNow - Date.now();
+        if (!resp.ok || !data.token) throw new Error(data.error || (resp.status === 404 ? 'Server pembayaran COIN belum dipasang (api/_lib/premium.js).' : 'Gagal membuat transaksi (HTTP ' + resp.status + ').'));
+        el.close();
+        snap.pay(data.token, {
+          onSuccess: () => { showToast('Pembayaran diterima. Menambahkan COIN...'); waitCoins(data.orderId, before, onDone); },
+          onPending: () => showToast('Menunggu pembayaran selesai. COIN masuk otomatis setelah lunas.'),
+          onError: () => showToast('Pembayaran gagal. Silakan coba lagi.'),
+          onClose: () => showToast('Jendela pembayaran ditutup sebelum selesai.')
+        });
+      } catch (e) {
+        showToast(e && e.message ? e.message : 'Terjadi kesalahan saat memulai pembayaran.');
+        if (document.body.contains(btn)) { btn.disabled = false; btn.textContent = 'Bayar'; }
+      } finally { coinBusy = false; }
+    };
+  }
+  async function waitCoins(orderId, before, onDone) {
+    for (let i = 0; i < 40; i++) {
+      if (coinsOf(me()) > before) { showToast('COIN bertambah. Saldo kamu ' + coinsOf(me()) + ' COIN.'); if (onDone) onDone(); return; }
+      if (orderId && i % 3 === 1) {
+        try {
+          const t = await window.__SN_AUTH__.getIdToken();
+          const r = await fetch('/api/midtrans-token', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify({ coinOrderId: orderId }) });
+          const j = await r.json().catch(() => ({}));
+          if (j && j.coins != null) { const u = me(); if (u) u.coins = Number(j.coins); }
+        } catch (e) {}
+      }
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    showToast('Pembayaran belum terkonfirmasi. Jika sudah membayar, COIN masuk otomatis dalam beberapa menit.');
+  }
+
   /* ---------- Tombol header, strip Market, tema ---------- */
   const hb = document.createElement('button');
   hb.type = 'button'; hb.id = 'snpHeaderBtn';
@@ -12581,7 +12698,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (hb.dataset.h !== hbHtml) { hb.innerHTML = hbHtml; hb.dataset.h = hbHtml; }
     const stHtml = '<div class="in"><span>' + (p ? 'Akunmu Premium. Bank Soal, TryOut, dan Video Belajar sudah terbuka.' : 'Buka Bank Soal, TryOut, dan Video Belajar dengan Premium.') + '</span><button onclick="navigateToPage(\'premium\')">' + (p ? 'Buka Premium Hub' : 'Lihat paket') + '</button></div>';
     if (strip.dataset.h !== stHtml) { strip.innerHTML = stHtml; strip.dataset.h = stHtml; }
-    const key = p + '|' + (u && u.email) + '|' + (u && u.premiumUntil);
+    const key = p + '|' + (u && u.email) + '|' + (u && u.premiumUntil) + '|' + coinsOf(u);
     if (key !== lastKey) {
       lastKey = key;
       if (window.lucide) lucide.createIcons();
@@ -12961,7 +13078,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         fld('Kunci TryOut: dibuka pada (waktu WIB). Kosongkan bila langsung terbuka.', '<input data-f="openAt" type="datetime-local" value="' + esc(toInput(D.openAt)) + '">') +
         '<p style="font-size:11px;color:#64748b;margin:-2px 0 8px">Sebelum waktu ini TryOut terkunci dan tidak bisa dikerjakan. Terbuka otomatis saat waktunya tiba, jadi kamu bisa menyiapkan banyak TryOut sekaligus.</p>' +
         fld('Tenggat TryOut (waktu WIB). Kosongkan bila tanpa tenggat.', '<input data-f="deadline" type="datetime-local" value="' + esc(toInput(D.deadline)) + '">') +
-        '<p style="font-size:11px;color:#64748b;margin:-2px 0 8px">Bila diisi: member mengirim jawaban satu kali per subtes, TryOut tertutup otomatis saat tenggat, dan nilai IRT keluar otomatis. Jangan ubah soal atau kunci setelah ada peserta mengirim jawaban.</p>' +
+        '<p style="font-size:11px;color:#64748b;margin:-2px 0 8px">Bila diisi: member mengirim jawaban satu kali per subtes, nilai IRT keluar otomatis saat tenggat. Setelah itu member masih bisa mengerjakan susulan dengan membuka TryOut memakai ' + UNLOCK_COST + ' COIN (tanpa masuk peringkat). Jangan ubah soal atau kunci setelah ada peserta mengirim jawaban.</p>' +
         '<div class="snx-row" style="margin-top:6px">' + fld('Subtes / mata pelajaran (angka = jumlah soal terisi)', '<select data-f="cur">' + gs.map((g) => '<optgroup label="' + esc(g.n) + '">' + g.l.map((p) => '<option value="' + p[1] + '"' + (p[1] === cur ? ' selected' : '') + '>' + esc(p[0].name) + ' (' + p[0].questions.length + ')</option>').join('') + '</optgroup>').join('') + '</select>') +
         '<button type="button" class="snx-btn" data-act="addsub">+ Tambah subtes</button></div>' +
         '<div class="snx-row">' + fld('Nama subtes', '<input data-f="sname" value="' + esc(s.name) + '">') + fld('Waktu (menit)', '<input data-f="smin" type="number" min="1" step="0.5" value="' + esc(s.minutes) + '">') +
@@ -13272,7 +13389,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     results(id) { admResults(id, false); },
     adm(k) { S.adm = k; refresh(); },
     admCat(c) { S.admCat = c; refresh(); },
-    grantForm, revoke
+    grantForm, revoke,
+    coin() { coinModal(); }
   };
   function planFormOpen(id) { planForm(id ? plans().find((x) => x.id === id) : null); }
   if (window.lucide) lucide.createIcons();
