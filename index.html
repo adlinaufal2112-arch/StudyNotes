@@ -11862,7 +11862,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 .snp-box.full .snp-ft{position:sticky;bottom:0;z-index:5;background:#0c1d15;padding:12px 0 calc(12px + env(safe-area-inset-bottom));margin-top:20px;border-top:1px solid rgba(201,162,75,.18);display:flex;gap:10px;justify-content:space-between}
 .snp-box.full .snp-ft .snp-btn{flex:1;min-height:48px;font-size:14px;white-space:normal;line-height:1.25}
 @media (min-width:700px){.snp-box.full .snp-ft .snp-btn{flex:0 1 240px}.snp-box.full{padding:0 28px}}
-.snp-opt{display:block;width:100%;text-align:left;padding:12px 14px;margin-top:8px;border-radius:14px;border:1px solid rgba(201,162,75,.25);background:rgba(255,255,255,.04);color:#f1ead6;font-size:14px;cursor:pointer}
+.snp-opt{white-space:pre-line;display:block;width:100%;text-align:left;padding:12px 14px;margin-top:8px;border-radius:14px;border:1px solid rgba(201,162,75,.25);background:rgba(255,255,255,.04);color:#f1ead6;font-size:14px;cursor:pointer}
 .snp-opt.sel{border-color:#e9cf86;background:rgba(201,162,75,.16)}.snp-opt.ok{border-color:#4ade80;background:rgba(74,222,128,.14)}.snp-opt.bad{border-color:#fb7185;background:rgba(251,113,133,.14)}
 .snp-nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
 .snp-nav button{width:32px;height:32px;border-radius:10px;border:1px solid rgba(201,162,75,.3);background:transparent;color:#e9e4d2;font-weight:700;font-size:12px;cursor:pointer}
@@ -12275,8 +12275,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       box.innerHTML = '<h3 class="snp-serif" style="font-size:30px;color:#f6f0dc">Skor kamu ' + sc + '</h3><p class="snp-sub">' + esc(cfg.title) + ': ' + ok + ' benar dari ' + qs.length + ' soal.</p>' + (cfg.bank ? '<p id="snpSent" class="snp-sub" role="status" style="margin-top:8px;font-weight:700">Mengirim ke admin...</p>' : '') +
         '<div style="margin-top:14px">' + qs.map((q, k) => { const good = isOk(q, st.a[k]);
           return '<div style="padding:12px 0;border-top:1px solid rgba(201,162,75,.18)"><p style="font-size:13.5px;color:#f6f0dc;white-space:pre-wrap"><b>' + (k + 1) + '.</b> ' + qBody(q) + '</p>' +
-            '<p style="font-size:12.5px;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + fmtTxt(esc(ansTxt(q, st.a[k]))) + '</p>' + optPick(q, st.a[k]) +
-            (good ? '' : '<p style="font-size:12.5px;color:#4ade80">Kunci: ' + fmtTxt(esc(keyTxt(q))) + '</p>' + optPick(q, keyVal(q))) +
+            '<p style="font-size:12.5px;white-space:pre-line;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + fmtTxt(esc(ansTxt(q, st.a[k]))) + '</p>' + optPick(q, st.a[k]) +
+            (good ? '' : '<p style="font-size:12.5px;white-space:pre-line;color:#4ade80">Kunci: ' + fmtTxt(esc(keyTxt(q))) + '</p>' + optPick(q, keyVal(q))) +
             (q.exp ? '<p style="font-size:12.5px;color:#a7b3a3;margin-top:4px">Pembahasan: ' + '<span style="display:block;white-space:pre-wrap">' + fmtTxt(esc(q.exp)) + '</span></p>' : '') + '</div>'; }).join('') + '</div>' +
         '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="snp-btn" id="snpDone">Selesai</button></div>';
       hydrate(box);
@@ -12306,7 +12306,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         '<p style="margin-top:16px;font-size:13px;color:#a7b3a3">Soal ' + (st.i + 1) + ' dari ' + qs.length + (pgk ? ' · Pilih semua jawaban yang benar' : '') + (kat ? ' · Pilih salah satu untuk setiap pernyataan' : '') + '</p>' +
         '<p class="snp-qt" style="font-size:16px;line-height:1.65;margin-top:4px;white-space:pre-wrap">' + qBody(q) + '</p>' +
         (kat ? q.opts.map((o, k) => '<div class="snp-kat"><p><b>' + (k + 1) + '.</b> ' + fmtTxt(esc(o)) + '</p><div class="snp-kb"><button class="snp-opt ' + (picked[k] === 1 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="1" aria-pressed="' + (picked[k] === 1) + '">' + esc(katLab(q)[0]) + '</button><button class="snp-opt ' + (picked[k] === 0 ? 'sel' : '') + '" data-kk="' + k + '" data-kv="0" aria-pressed="' + (picked[k] === 0) + '">' + esc(katLab(q)[1]) + '</button></div></div>').join('') : q.opts.map((o, k) => { const on = pgk ? picked.includes(k) : k === picked;
-          return '<button class="snp-opt ' + (reveal ? (k === q.key ? 'ok' : (k === picked ? 'bad' : '')) : (on ? 'sel' : '')) + '" data-k="' + k + '" aria-pressed="' + on + '"><b>' + L(k) + '.</b> ' + fmtTxt(esc(o)) + optImg(q, k) + '</button>'; }).join('')) +
+          return '<button class="snp-opt ' + (reveal ? (k === q.key ? 'ok' : (k === picked ? 'bad' : '')) : (on ? 'sel' : '')) + '" data-k="' + k + '" aria-pressed="' + on + '">' + (/\n/.test(o) ? '<span style="display:flex;gap:8px;align-items:flex-start"><b>' + L(k) + '.</b><span style="min-width:0">' + fmtTxt(esc(o)) + '</span></span>' + optImg(q, k) : '<b>' + L(k) + '.</b> ' + fmtTxt(esc(o)) + optImg(q, k)) + '</button>'; }).join('')) +
         (reveal && q.exp ? '<p style="margin-top:12px;font-size:13px;color:#cdd6c9;line-height:1.6"><b>Pembahasan:</b> ' + '<span style="display:block;white-space:pre-wrap">' + fmtTxt(esc(q.exp)) + '</span></p>' : '') +
         (tryout ? '<div class="snp-nav">' + qs.map((qq, k) => '<button class="' + (answered(qq, st.a[k]) ? 'done ' : '') + (k === st.i ? 'cur' : '') + '" data-n="' + k + '">' + (k + 1) + '</button>').join('') + '</div>' : '') +
         '<div class="snp-ft" style="display:flex;justify-content:space-between;gap:8px;margin-top:16px"><button class="snp-btn ghost" id="snpP"' + (st.i === 0 ? ' disabled' : '') + '>Sebelumnya</button>' +
@@ -12381,8 +12381,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   function reviewList(qs, ans) {
     return qs.map((q, k) => { const a = ans && ans[k] != null ? ans[k] : (q.t === 'pgk' ? [] : (q.t === 'kat' ? q.opts.map(() => -1) : -1)); const good = isOk(q, a);
       return '<div style="padding:12px 0;border-top:1px solid rgba(201,162,75,.18)"><p style="font-size:13.5px;color:#f6f0dc;white-space:pre-wrap"><b>' + (k + 1) + '.</b> ' + qBody(q) + '</p>' +
-        '<p style="font-size:12.5px;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + fmtTxt(esc(ansTxt(q, a))) + '</p>' + optPick(q, a) +
-        (good ? '' : '<p style="font-size:12.5px;color:#4ade80">Kunci: ' + fmtTxt(esc(keyTxt(q))) + '</p>' + optPick(q, keyVal(q))) +
+        '<p style="font-size:12.5px;white-space:pre-line;margin-top:6px;color:' + (good ? '#4ade80' : '#fb7185') + '">Jawabanmu: ' + fmtTxt(esc(ansTxt(q, a))) + '</p>' + optPick(q, a) +
+        (good ? '' : '<p style="font-size:12.5px;white-space:pre-line;color:#4ade80">Kunci: ' + fmtTxt(esc(keyTxt(q))) + '</p>' + optPick(q, keyVal(q))) +
         (q.exp ? '<p style="font-size:12.5px;color:#a7b3a3;margin-top:4px">Pembahasan: ' + '<span style="display:block;white-space:pre-wrap">' + fmtTxt(esc(q.exp)) + '</span></p>' : '') + '</div>'; }).join('');
   }
   async function openTryoutDL(it) {
@@ -12744,10 +12744,10 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     });
     const hasFmt = (o) => /\*\*\S|__\S|\$\S/.test(o || '');
     const optTb = (i, k) => [['**', '<b>B</b>', 'Tebal (Ctrl+B)'], ['__', '<i>I</i>', 'Miring (Ctrl+I)'], ['$', '√x', 'Rumus matematika']].map((x) => '<button type="button" class="snx-btn" data-act="fmto" data-m="' + x[0] + '" data-i="' + i + '" data-k="' + k + '" title="' + x[2] + '" aria-label="' + x[2] + '" onmousedown="event.preventDefault()">' + x[1] + '</button>').join('');
-    const optPv = (o, i, k) => '<div data-opv="' + i + '_' + k + '" style="flex-basis:100%;margin-left:46px;font-size:13px;color:#475569;' + (hasFmt(o) ? '' : 'display:none') + '">Pratinjau: ' + fmtTxt(esc(o)) + '</div>';
+    const optPv = (o, i, k) => '<div data-opv="' + i + '_' + k + '" style="flex-basis:100%;margin-left:46px;font-size:13px;color:#475569;white-space:pre-line;' + (hasFmt(o) ? '' : 'display:none') + '">Pratinjau: ' + fmtTxt(esc(o)) + '</div>';
     // Tebal/miring pada opsi. Tanpa teks terpilih, seluruh opsi yang diformat.
     function fmtOpt(i, k, m) {
-      const q = S0().questions[i]; const find = () => box.querySelector('input[data-f="opt"][data-i="' + i + '"][data-k="' + k + '"]');
+      const q = S0().questions[i]; const find = () => box.querySelector('[data-f="opt"][data-i="' + i + '"][data-k="' + k + '"]');
       const el0 = find(); if (!q || !el0) return;
       const v = q.opts[k] || ''; let a = el0.selectionStart, b = el0.selectionEnd;
       if (a === b) { a = 0; b = v.length; }
@@ -12786,6 +12786,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       q.keys = (q.keys || []).filter((k) => k < r.opts.length); if (q.key >= r.opts.length) q.key = -1;
       draw(); showToast(r.opts.length + ' opsi terisi otomatis. Jangan lupa pilih kunci jawabannya.');
     });
+    box.addEventListener('input', (e) => { const t = e.target; if (t && t.tagName === 'TEXTAREA' && t.dataset.f === 'opt') t.rows = Math.min(6, Math.max(1, t.value.split('\n').length)); });
     const S0 = () => D.subtests[cur];
     const totalQ = () => D.subtests.reduce((n, s) => n + s.questions.length, 0);
     const inp = 'border:1px solid #cbd5e1;border-radius:12px;padding:9px 12px;font-size:16px;background:#fff;color:#0f172a;font-weight:400;width:100%';
@@ -12800,13 +12801,13 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         '<div style="margin-top:8px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="snx-btn" style="cursor:pointer">+ Sisipkan gambar di posisi kursor<input type="file" accept="image/jpeg,image/png,image/webp" data-f="img" data-i="' + i + '" style="display:none"></label>' + chips + '</div>' +
         '<p style="font-size:11px;color:#64748b;margin-top:6px">Gambar muncul di tempat penanda [[gambar:N]] berada. Geser atau hapus penanda di teks untuk mengatur letaknya.</p>' +
         '<div class="snx-prev" data-pv="' + i + '"' + (hasPrev(q) ? '' : ' style="display:none"') + '>' + prevHtml(q) + '</div></div>' +
-        '<p style="font-size:11px;color:#64748b;margin-top:10px;font-weight:700">' + (kat ? 'Pernyataan (pilih kunci jawaban untuk tiap pernyataan)' : (pgk ? 'Opsi jawaban (centang SEMUA yang benar)' : 'Opsi jawaban (pilih satu yang benar)') + '. Tips: salin A sampai E sekaligus, lalu tempel di kolom Opsi A.') + '</p>' +
+        '<p style="font-size:11px;color:#64748b;margin-top:10px;font-weight:700">' + (kat ? 'Pernyataan (pilih kunci jawaban untuk tiap pernyataan)' : (pgk ? 'Opsi jawaban (centang SEMUA yang benar)' : 'Opsi jawaban (pilih satu yang benar)') + '. Tips: salin A sampai E sekaligus, lalu tempel di kolom Opsi A. Untuk opsi berbaris (mis. urutan kejadian), tekan Enter di dalam kolom opsi.') + '</p>' +
         (kat ? '<div class="snx-row" style="margin-top:6px"><label class="snp-f">Label pilihan 1 (kosong = Benar)<input type="text" maxlength="40" data-f="lab" data-i="' + i + '" data-k="0" value="' + esc(q.labels && q.labels[0] || '') + '" placeholder="Benar"></label><label class="snp-f">Label pilihan 2 (kosong = Salah)<input type="text" maxlength="40" data-f="lab" data-i="' + i + '" data-k="1" value="' + esc(q.labels && q.labels[1] || '') + '" placeholder="Salah"></label></div><p style="font-size:11px;color:#64748b;margin-top:4px">Contoh: Ancient Egypt dan Age of Enlightenment, atau Sebab dan Akibat, atau Sesuai dan Tidak sesuai.</p>' : '') +
-        (kat ? q.opts.map((o, k) => '<div class="snx-opt" style="flex-wrap:wrap"><b style="width:18px">' + (k + 1) + '</b><input type="text" data-f="opt" data-i="' + i + '" data-k="' + k + '" value="' + esc(o) + '" placeholder="Pernyataan ' + (k + 1) + '" style="' + inp + ';flex:1;min-width:180px">' + optTb(i, k) +
+        (kat ? q.opts.map((o, k) => '<div class="snx-opt" style="flex-wrap:wrap"><b style="width:18px">' + (k + 1) + '</b><textarea data-f="opt" data-i="' + i + '" data-k="' + k + '" rows="' + Math.min(6, Math.max(1, String(o).split('\n').length)) + '" placeholder="Pernyataan ' + (k + 1) + '" style="' + inp + ';flex:1;min-width:180px;resize:vertical;line-height:1.4;font-family:inherit">' + esc(o) + '</textarea>' + optTb(i, k) +
           '<label style="font-size:13px;display:flex;gap:4px;align-items:center"><input type="radio" name="v' + i + '_' + k + '" data-f="val" data-i="' + i + '" data-k="' + k + '" value="1"' + (q.vals[k] === 1 ? ' checked' : '') + '> <span data-lb="' + i + ':0">' + esc(lab[0]) + '</span></label>' +
           '<label style="font-size:13px;display:flex;gap:4px;align-items:center"><input type="radio" name="v' + i + '_' + k + '" data-f="val" data-i="' + i + '" data-k="' + k + '" value="0"' + (q.vals[k] === 0 ? ' checked' : '') + '> <span data-lb="' + i + ':1">' + esc(lab[1]) + '</span></label>' +
           (q.opts.length > 2 ? '<button type="button" class="snx-btn" data-act="delopt" data-i="' + i + '" data-k="' + k + '" aria-label="Hapus pernyataan ' + (k + 1) + '">×</button>' : '') + optPv(o, i, k) + '</div>').join('') : q.opts.map((o, k) => '<div class="snx-opt wr"><input type="' + (pgk ? 'checkbox' : 'radio') + '" name="k' + i + '" data-f="' + (pgk ? 'keys' : 'key') + '" data-i="' + i + '" data-k="' + k + '"' + ((pgk ? q.keys.includes(k) : q.key === k) ? ' checked' : '') + ' aria-label="Jawaban benar ' + L(k) + '"><b style="width:18px">' + L(k) + '</b>' +
-          '<input type="text" data-f="opt" data-i="' + i + '" data-k="' + k + '" value="' + esc(o) + '" placeholder="Opsi ' + L(k) + '" style="' + inp + ';flex:1;min-width:160px">' + optTb(i, k) +
+          '<textarea data-f="opt" data-i="' + i + '" data-k="' + k + '" rows="' + Math.min(6, Math.max(1, String(o).split('\n').length)) + '" placeholder="Opsi ' + L(k) + '" style="' + inp + ';flex:1;min-width:160px;resize:vertical;line-height:1.4;font-family:inherit">' + esc(o) + '</textarea>' + optTb(i, k) +
           (q.opts.length > 2 ? '<button type="button" class="snx-btn" data-act="delopt" data-i="' + i + '" data-k="' + k + '" aria-label="Hapus opsi ' + L(k) + '">×</button>' : '') + oimgHtml(q, i, k) + optPv(o, i, k) + '</div>').join('')) +
         (q.opts.length < (kat ? 8 : 5) ? '<button type="button" class="snx-btn" style="margin-top:8px" data-act="addopt" data-i="' + i + '">' + (kat ? '+ Pernyataan' : '+ Opsi') + '</button>' : '') +
         '<textarea data-f="exp" data-i="' + i + '" rows="5" placeholder="Pembahasan (opsional)" style="' + inp + ';margin-top:10px">' + esc(q.exp || '') + '</textarea>' +
