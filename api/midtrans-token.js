@@ -5,6 +5,7 @@
 // (3) promo UTBK2027 hanya berlaku untuk produk level 'UTBK'.
 const S = require('./_lib/server');
 const P = require('./_lib/premium');
+const T = require('./_lib/tryout');
 
 // Batalkan bila satu panggilan macet terlalu lama, supaya penyebabnya terlihat jelas.
 function withTimeout(promise, ms, label) {
@@ -40,6 +41,17 @@ module.exports = async (req, res) => {
       lap('premium-cek');
       if (S.limited('premchk:' + user.email, 60)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
       return await P.check(user, premiumOrderId, res);
+    }
+    // TryOut bertenggat (kirim jawaban, hasil IRT, ringkasan admin). Logika ada di _lib/tryout.js.
+    const tryoutAction = String(S.readBody(req).tryout || '');
+    if (tryoutAction) {
+      lap('tryout-' + tryoutAction);
+      if (S.limited('tryout:' + user.email, 60)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
+      const tb = S.readBody(req);
+      if (tryoutAction === 'submit') return await withTimeout(T.submit(user, tb, res), 25000, 'tryout-submit');
+      if (tryoutAction === 'result') return await withTimeout(T.myResult(user, tb, res), 55000, 'tryout-result');
+      if (tryoutAction === 'admin') return await withTimeout(T.adminSummary(user, tb, res), 55000, 'tryout-admin');
+      return res.status(400).json({ error: 'Aksi TryOut tidak dikenal.' });
     }
     if (S.limited('tok:' + user.email, 10)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
 
