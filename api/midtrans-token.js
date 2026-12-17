@@ -42,12 +42,19 @@ module.exports = async (req, res) => {
       if (S.limited('premchk:' + user.email, 60)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
       return await P.check(user, premiumOrderId, res);
     }
+    const coinOrderId = String(S.readBody(req).coinOrderId || '');
+    if (coinOrderId.startsWith('PREM-COIN-')) {
+      lap('coin-cek');
+      if (S.limited('coinchk:' + user.email, 60)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
+      return await P.checkCoin(user, coinOrderId, res);
+    }
     // TryOut bertenggat (kirim jawaban, hasil IRT, ringkasan admin). Logika ada di _lib/tryout.js.
     const tryoutAction = String(S.readBody(req).tryout || '');
     if (tryoutAction) {
       lap('tryout-' + tryoutAction);
       if (S.limited('tryout:' + user.email, 60)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
       const tb = S.readBody(req);
+      if (tryoutAction === 'unlock') return await withTimeout(T.unlock(user, tb, res), 55000, 'tryout-unlock');
       if (tryoutAction === 'submit') return await withTimeout(T.submit(user, tb, res), 25000, 'tryout-submit');
       if (tryoutAction === 'result') return await withTimeout(T.myResult(user, tb, res), 55000, 'tryout-result');
       if (tryoutAction === 'admin') return await withTimeout(T.adminSummary(user, tb, res), 55000, 'tryout-admin');
@@ -56,6 +63,7 @@ module.exports = async (req, res) => {
     if (S.limited('tok:' + user.email, 10)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
 
     const body = S.readBody(req);
+    if (body.coinQty !== undefined) { lap('coin'); return await withTimeout(P.createCoinTransaction(user, body.coinQty, res), 30000, 'coin'); }
     if (body.planId) { lap('premium'); return await withTimeout(P.createTransaction(user, body.planId, res), 30000, 'premium'); }
     const ids = Array.from(new Set((Array.isArray(body.cart) ? body.cart : []).map((x) => String(x)).filter(Boolean))).slice(0, 30);
     if (!ids.length) return res.status(400).json({ error: 'Keranjang kosong.' });
