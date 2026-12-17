@@ -12730,6 +12730,29 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const t = e.target; if (!t || !t.dataset || t.dataset.f !== 'opt' || !(e.ctrlKey || e.metaKey)) return;
       const c = String(e.key).toLowerCase(); if (c === 'b' || c === 'i') { e.preventDefault(); fmtOpt(+t.dataset.i, +t.dataset.k, c === 'b' ? '**' : '__'); }
     });
+    // Tempel "A. ... B. ... C. ..." sekaligus: opsi terisi otomatis.
+    const splitOpts = (text) => {
+      const lines = String(text || '').replace(/\r/g, '').split('\n'); const opts = []; let start = -1;
+      for (let n = 0; n < lines.length; n++) {
+        const m = /^\s*([A-Ea-e])\s*[.)]\s+(.*)$/.exec(lines[n]);
+        if (m && m[1].toUpperCase() === 'ABCDE'[opts.length]) { if (start < 0) start = n; opts.push(m[2].trim()); }
+        else if (opts.length && lines[n].trim()) opts[opts.length - 1] += ' ' + lines[n].trim();
+      }
+      return opts.length >= 2 ? { stem: lines.slice(0, start).join('\n').trim(), opts } : null;
+    };
+    box.addEventListener('paste', (e) => {
+      const t = e.target, f = t && t.dataset && t.dataset.f; if (f !== 'opt' && f !== 'q') return;
+      const q = S0().questions[+t.dataset.i]; if (!q || q.t === 'kat' || !e.clipboardData) return;
+      const r = splitOpts(e.clipboardData.getData('text/plain')); if (!r) return;
+      // Di kolom soal hanya otomatis bila opsinya masih kosong, agar daftar di dalam soal tidak ikut terpotong.
+      if (f === 'q' && (r.opts.length < 4 || q.opts.some((o) => o.trim()))) return;
+      e.preventDefault();
+      if (f === 'q' && r.stem) q.q = t.value.slice(0, t.selectionStart) + r.stem + t.value.slice(t.selectionEnd);
+      q.opts = r.opts;
+      q.oimgs.length = r.opts.length; for (let z = 0; z < q.oimgs.length; z++) if (!q.oimgs[z]) q.oimgs[z] = null;
+      q.keys = (q.keys || []).filter((k) => k < r.opts.length); if (q.key >= r.opts.length) q.key = -1;
+      draw(); showToast(r.opts.length + ' opsi terisi otomatis. Jangan lupa pilih kunci jawabannya.');
+    });
     const S0 = () => D.subtests[cur];
     const totalQ = () => D.subtests.reduce((n, s) => n + s.questions.length, 0);
     const inp = 'border:1px solid #cbd5e1;border-radius:12px;padding:9px 12px;font-size:16px;background:#fff;color:#0f172a;font-weight:400;width:100%';
@@ -12744,7 +12767,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         '<div style="margin-top:8px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="snx-btn" style="cursor:pointer">+ Sisipkan gambar di posisi kursor<input type="file" accept="image/jpeg,image/png,image/webp" data-f="img" data-i="' + i + '" style="display:none"></label>' + chips + '</div>' +
         '<p style="font-size:11px;color:#64748b;margin-top:6px">Gambar muncul di tempat penanda [[gambar:N]] berada. Geser atau hapus penanda di teks untuk mengatur letaknya.</p>' +
         '<div class="snx-prev" data-pv="' + i + '"' + (hasPrev(q) ? '' : ' style="display:none"') + '>' + prevHtml(q) + '</div></div>' +
-        '<p style="font-size:11px;color:#64748b;margin-top:10px;font-weight:700">' + (kat ? 'Pernyataan (tentukan kunci Benar atau Salah untuk tiap pernyataan)' : (pgk ? 'Opsi jawaban (centang SEMUA yang benar)' : 'Opsi jawaban (pilih satu yang benar)')) + '</p>' +
+        '<p style="font-size:11px;color:#64748b;margin-top:10px;font-weight:700">' + (kat ? 'Pernyataan (tentukan kunci Benar atau Salah untuk tiap pernyataan)' : (pgk ? 'Opsi jawaban (centang SEMUA yang benar)' : 'Opsi jawaban (pilih satu yang benar)') + '. Tips: salin A sampai E sekaligus, lalu tempel di kolom Opsi A.') + '</p>' +
         (kat ? q.opts.map((o, k) => '<div class="snx-opt" style="flex-wrap:wrap"><b style="width:18px">' + (k + 1) + '</b><input type="text" data-f="opt" data-i="' + i + '" data-k="' + k + '" value="' + esc(o) + '" placeholder="Pernyataan ' + (k + 1) + '" style="' + inp + ';flex:1;min-width:180px">' + optTb(i, k) +
           '<label style="font-size:13px;display:flex;gap:4px;align-items:center"><input type="radio" name="v' + i + '_' + k + '" data-f="val" data-i="' + i + '" data-k="' + k + '" value="1"' + (q.vals[k] === 1 ? ' checked' : '') + '> Benar</label>' +
           '<label style="font-size:13px;display:flex;gap:4px;align-items:center"><input type="radio" name="v' + i + '_' + k + '" data-f="val" data-i="' + i + '" data-k="' + k + '" value="0"' + (q.vals[k] === 0 ? ' checked' : '') + '> Salah</label>' +
