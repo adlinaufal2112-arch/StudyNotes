@@ -12425,6 +12425,34 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         (good ? '' : '<p style="font-size:12.5px;white-space:pre-line;color:#4ade80">Kunci: ' + fmtTxt(esc(keyTxt(q))) + '</p>' + optPick(q, keyVal(q))) +
         (q.exp ? '<p style="font-size:12.5px;color:#a7b3a3;margin-top:4px">Pembahasan: ' + '<span style="display:block;white-space:pre-wrap">' + fmtTxt(esc(q.exp)) + '</span></p>' : '') + '</div>'; }).join('');
   }
+  /* ---------- Peringkat Top 10 per TryOut ---------- */
+  async function openBoard(it, subs) {
+    const el = overlay('', 'wide'); const box = el.firstChild;
+    const close = '<button id="snpX" aria-label="Tutup" style="background:none;border:0;color:#a7b3a3;font-size:24px;cursor:pointer;align-self:flex-start">×</button>';
+    const head = '<div style="display:flex;justify-content:space-between;gap:10px"><div><span class="snp-chip">Peringkat</span><h3 style="font:800 17px/1.35 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc;margin-top:8px">' + esc(it.title) + '</h3></div>' + close + '</div>';
+    const bindX = () => { const x = box.querySelector('#snpX'); if (x) x.onclick = () => el.close(); };
+    box.innerHTML = head + '<p class="snp-sub" style="margin-top:10px">Memuat peringkat...</p>'; bindX();
+    let d;
+    try { d = await api({ tryout: 'board', itemId: it.id }); }
+    catch (e) { box.innerHTML = head + '<p class="snp-sub" style="margin-top:10px">' + esc(e.message || 'Gagal memuat peringkat.') + '</p>'; bindX(); return; }
+    if (d.status !== 'final') { box.innerHTML = head + '<p class="snp-sub" style="margin-top:10px">Peringkat keluar otomatis setelah tenggat TryOut selesai.</p>'; bindX(); return; }
+    const tabs = [{ id: '_all', label: 'Gabungan', data: d.overall, avg: true }].concat((subs || []).filter((s) => d.subtests && d.subtests[s.id]).map((s) => ({ id: s.id, label: s.name, data: d.subtests[s.id] })));
+    let cur = '_all';
+    const medal = (n) => n === 1 ? '🥇' : n === 2 ? '🥈' : n === 3 ? '🥉' : n;
+    const row = (r, avg) => '<div class="snp-row" style="' + (r.me ? 'background:rgba(201,162,75,.16);border-radius:10px;padding-left:8px;padding-right:8px' : '') + '"><div style="width:34px;text-align:center;font-weight:800;color:#e9cf86">' + medal(r.rank) + '</div><div class="snp-rn"><b>' + esc(r.name) + (r.me ? ' (kamu)' : '') + '</b><small>' + r.correct + ' benar dari ' + r.total + ' soal' + (avg ? ' · ' + r.subtests + ' subtes' : '') + '</small></div><div class="snp-rr"><span class="snp-score">' + r.score + '</span></div></div>';
+    function draw() {
+      const t = tabs.find((x) => x.id === cur) || tabs[0]; const dt = t.data || { top: [], participants: 0, mine: null };
+      const inTop = (dt.top || []).some((r) => r.me);
+      box.innerHTML = head +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">' + tabs.map((x) => '<button type="button" class="snp-btn snp-sm' + (x.id === cur ? '' : ' ghost') + '" data-tab="' + esc(x.id) + '">' + esc(x.label) + '</button>').join('') + '</div>' +
+        '<p class="snp-sub" style="margin-top:10px">' + (t.avg ? 'Rata-rata skor IRT dari semua subtes yang dikerjakan. ' : 'Skor IRT subtes ini. ') + dt.participants + ' peserta tepat waktu. Pengerjaan susulan tidak masuk peringkat.' + (dt.participants < 10 ? ' Peserta masih sedikit, jadi peringkat ini perkiraan.' : '') + '</p>' +
+        '<div style="margin-top:8px">' + ((dt.top || []).length ? dt.top.map((r) => row(r, t.avg)).join('') : '<p class="snp-sub">Belum ada peserta.</p>') + '</div>' +
+        (dt.mine && !inTop ? '<p class="snp-sub" style="margin-top:12px">Posisimu:</p>' + row(dt.mine, t.avg) : (!dt.mine ? '<p class="snp-sub" style="margin-top:12px">Kamu belum punya nilai di sini.</p>' : ''));
+      bindX();
+      box.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { cur = b.dataset.tab; draw(); });
+    }
+    draw();
+  }
   async function openTryoutDL(it) {
     const subs = (it.subtests || []).filter((s) => (s.questions || []).length);
     if (!subs.length) { showToast('Soal untuk TryOut ini belum diisi admin.'); return; }
@@ -12490,11 +12518,12 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const avg = it.category === 'UTBK' && got.length ? Math.round(got.reduce((n, s) => n + rs[s.id].score, 0) / got.length) : null;
       box.innerHTML = head('<p class="snp-sub" style="margin-top:4px">Ditutup ' + esc(fmtDT(dl)) + '. Nilai dihitung otomatis dengan metode IRT, skala 200 sampai 800.</p>') +
         (avg != null ? '<div style="margin-top:14px"><span class="snp-sub">Rata-rata skor UTBK dari ' + got.length + ' subtes yang kamu kerjakan</span><div class="snp-serif" style="font-size:44px;color:#e9cf86;line-height:1.1">' + avg + '</div></div>' : '') +
-        (got.length || Object.keys(info.submitted || {}).length ? '' : '<p class="snp-sub" style="margin-top:14px">Kamu tidak mengirim jawaban untuk TryOut ini sebelum tenggat.</p>') + lateBlock() +
+        '<div style="margin-top:14px"><button type="button" class="snp-btn" id="snpBoardBtn">Lihat Peringkat Top 10</button></div>' + (got.length || Object.keys(info.submitted || {}).length ? '' : '<p class="snp-sub" style="margin-top:14px">Kamu tidak mengirim jawaban untuk TryOut ini sebelum tenggat.</p>') + lateBlock() +
         subjectSections(groups, (s) => { const r = rs[s.id]; const sent = info.submitted && info.submitted[s.id];
           return r ? { sub: r.correct + ' benar dari ' + r.total + ' soal' + (r.late ? ' · susulan, tidak masuk peringkat' : ' · peringkat ' + r.rank + ' dari ' + r.participants + ' peserta' + (r.participants < 10 ? ' · perkiraan (peserta sedikit)' : '')), right: '<span class="snp-score">' + r.score + '</span>' + (info.answers && info.answers[s.id] ? '<button class="snp-btn snp-sm" data-r="' + esc(s.id) + '">Pembahasan</button>' : '') }
             : { sub: sent ? 'Jawaban terkirim, hasil belum tersedia.' : (info.unlocked ? 'Belum dikerjakan.' : 'Tidak dikerjakan.'), right: (!sent && info.unlocked) ? '<button class="snp-btn snp-sm" data-late="' + esc(s.id) + '">Mulai</button>' : '' }; }, true);
       bindX(); bindInfo(box); bindLate();
+      const bb = box.querySelector('#snpBoardBtn'); if (bb) bb.onclick = () => openBoard(it, subs);
       box.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
         const s = subs.find((x) => x.id === b.dataset.r); if (!s) return;
         const ov = overlay('', 'wide'); const bx = ov.firstChild;
@@ -13402,6 +13431,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   knStyle.textContent = [
     '.snp-tab .kn-dot{min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:#e5484d;color:#fff;font:800 10px/18px "Plus Jakarta Sans",Inter,sans-serif;text-align:center}',
     '.snp-tab .kn-dot[hidden]{display:none}',
+    'body.snp-on-premium #floatingActionDock,body.snp-on-premium #liveCsWidget{display:none!important}',
     '.kn-x{max-width:620px;margin:18px auto 0;border:1px solid rgba(201,162,75,.2);border-radius:20px;overflow:hidden;background:rgba(255,255,255,.02)}',
     '.kn-xtabs{display:flex;border-bottom:1px solid rgba(201,162,75,.18)}',
     '.kn-xtabs button{flex:1;position:relative;padding:14px 8px;border:0;background:transparent;color:#8fa08b;font:700 14px "Plus Jakarta Sans",Inter,sans-serif;cursor:pointer}',
@@ -13688,6 +13718,16 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     } catch (e) { showToast(e.message || 'Gagal menghapus berita.'); }
   }
 
+  // Di halaman Premium, Live Chat CS lama disembunyikan karena sudah ada Kak Rina di tab KNOWLEDGE.
+  // Dipantau lewat kelas host, jadi tetap benar apa pun jalur navigasinya.
+  function knSyncDock() {
+    const on = !host.classList.contains('hidden');
+    document.body.classList.toggle('snp-on-premium', on);
+    if (on) { try { if (state.liveCsOpen) toggleLiveCsWidget(false); } catch (e) {} }
+  }
+  new MutationObserver(knSyncDock).observe(host, { attributes: true, attributeFilter: ['class'] });
+  knSyncDock();
+
   // Kartu TryOut diperbarui berkala supaya kunci terbuka dan tenggat tertutup otomatis tanpa muat ulang.
   setInterval(() => { if (!host.classList.contains('hidden') && (S.tab === 'tka' || S.tab === 'utbk') && !document.querySelector('.snp-ov')) renderGrid(false); }, 30000);
   window.SNPremium = {
@@ -13730,6 +13770,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 .snx-btn{background:#0a1a12!important;color:#e9cf86!important;border-color:rgba(201,162,75,.4)!important}
 .snx-btn.del,[data-a="del"],[data-a="no"]{background:#2a1212!important;color:#f3b4b4!important;border-color:rgba(220,100,100,.4)!important}
 /* Tombol kembali */
+/* Premium: Live Chat CS disembunyikan (sudah ada Kak Rina) */
+body.sn-on-premium #floatingActionDock,body.sn-on-premium #floatingLiveCsBtn,body.sn-on-premium #liveCsWidget,body.sn-on-premium footer button[onclick*="toggleLiveCsWidget"]{display:none!important}
 #snpBackBar{display:none;background:#07140f;padding:14px 16px 0}
 body.sn-on-premium #snpBackBar{display:block}
 #snpBackBar .in{max-width:72rem;margin:0 auto}
@@ -13774,6 +13816,13 @@ body.sn-on-premium footer.navy-footer *{border-color:rgba(201,162,75,.2)!importa
   var h=document.getElementById('pageViewPremium');
   if(h&&h.parentNode)h.parentNode.insertBefore(bar,h);
   document.getElementById('snpBackBtn').addEventListener('click',function(){navigateToPage('market');window.scrollTo(0,0);});
+  var _cs=window.toggleLiveCsWidget;
+  if(typeof _cs==='function'){
+    window.toggleLiveCsWidget=function(f){
+      if(document.body.classList.contains('sn-on-premium')&&f!==false)return;
+      return _cs.apply(this,arguments);
+    };
+  }
   var _n=window.navigateToPage;
   if(typeof _n==='function'){
     window.navigateToPage=function(key){
