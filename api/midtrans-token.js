@@ -6,6 +6,7 @@
 const S = require('./_lib/server');
 const P = require('./_lib/premium');
 const T = require('./_lib/tryout');
+const K = require('./_lib/knreact');
 
 // Batalkan bila satu panggilan macet terlalu lama, supaya penyebabnya terlihat jelas.
 function withTimeout(promise, ms, label) {
@@ -60,6 +61,12 @@ module.exports = async (req, res) => {
       if (tryoutAction === 'board') return await withTimeout(T.board(user, tb, res), 55000, 'tryout-board');
       if (tryoutAction === 'admin') return await withTimeout(T.adminSummary(user, tb, res), 55000, 'tryout-admin');
       return res.status(400).json({ error: 'Aksi TryOut tidak dikenal.' });
+    }
+    // KNOWLEDGE: like dan komentar (khusus member Premium). Logika ada di _lib/knreact.js.
+    const knAction = String(S.readBody(req).knowledge || '');
+    if (knAction) {
+      lap('knowledge-' + knAction);
+      return await withTimeout(K(user, S.readBody(req), res), 20000, 'knowledge-' + knAction);
     }
     if (S.limited('tok:' + user.email, 10)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
 
