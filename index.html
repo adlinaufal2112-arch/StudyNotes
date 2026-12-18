@@ -13346,13 +13346,15 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     } else if (S.adm === 'knowledge') {
       const kl = knItems();
       const inp = 'w-full px-3 py-2 rounded-xl border border-brand-border bg-white text-base text-brand-ink focus:outline-none focus:border-brand-green';
-      body = '<div class="' + sec + '"><div><h3 class="font-display font-extrabold text-sm text-brand-ink">Knowledge</h3><p class="text-[11px] text-slate-500">Tempel link berita. Server membaca isinya, merangkum, lalu mengirim notifikasi ke member Premium. Berita hilang otomatis 7 hari setelah ditambahkan.</p></div>' +
-        '<input id="knUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://contoh.com/berita" class="' + inp + '" aria-label="Link berita">' +
-        '<input id="knTitle" type="text" maxlength="120" placeholder="Judul manual (opsional)" class="' + inp + '" aria-label="Judul manual">' +
-        '<textarea id="knSum" rows="3" maxlength="600" placeholder="Ringkasan manual (opsional). Isi bila halaman tidak bisa dibaca otomatis." class="' + inp + '" aria-label="Ringkasan manual"></textarea>' +
-        '<div><button type="button" id="knAddBtn" onclick="SNPremium.knAdd()" class="' + ab + '">Tambah berita</button></div></div>' +
-        '<div class="' + sec + '"><h3 class="font-display font-extrabold text-sm text-brand-ink">Berita tayang (' + kl.length + ')</h3>' +
-        (kl.length ? kl.map((n) => '<div class="' + row + '"><div class="min-w-0"><p class="font-display font-bold text-brand-ink truncate">' + esc(n.title) + '</p><p class="text-[11px] text-slate-500 truncate">' + esc(n.source || '') + ', hilang ' + esc(fmtDT(n.expiresAt)) + '</p></div><button type="button" class="' + db + '" onclick="SNPremium.knDel(\'' + esc(n.id) + '\')">Hapus</button></div>').join('') : '<p class="text-xs text-slate-400">Belum ada berita.</p>') + '</div>';
+      body = '<div class="' + sec + '"><div><h3 class="font-display font-extrabold text-sm text-brand-ink">Knowledge</h3><p class="text-[11px] text-slate-500">Tambah berita lewat link, foto, atau keduanya. Server membaca dan merangkum link, foto dikompres otomatis, lalu member Premium dapat notifikasi. Semuanya hilang otomatis 7 hari setelah ditambahkan.</p></div>' +
+        '<input id="knUrl" type="url" inputmode="url" autocomplete="off" placeholder="Link berita (kosongkan bila hanya foto)" value="' + esc(kn.f.url) + '" oninput="SNPremium.knField(\'url\',this.value)" class="' + inp + '" aria-label="Link berita">' +
+        '<input id="knTitle" type="text" maxlength="120" placeholder="Judul (disarankan untuk foto, opsional untuk berita)" value="' + esc(kn.f.title) + '" oninput="SNPremium.knField(\'title\',this.value)" class="' + inp + '" aria-label="Judul">' +
+        '<textarea id="knSum" rows="3" maxlength="600" placeholder="Keterangan atau ringkasan manual (opsional)" oninput="SNPremium.knField(\'sum\',this.value)" class="' + inp + '" aria-label="Keterangan">' + esc(kn.f.sum) + '</textarea>' +
+        '<div class="flex items-center gap-3 flex-wrap"><label class="' + eb + '" for="knFile">' + (kn.img ? 'Ganti foto' : 'Pilih foto') + '</label><input id="knFile" type="file" accept="image/jpeg,image/png,image/webp" onchange="SNPremium.knPick(this)" class="hidden">' +
+        (kn.img ? '<img src="' + kn.img + '" alt="Pratinjau foto" class="w-16 h-16 object-cover rounded-xl border border-brand-border"><span class="text-[11px] text-slate-500">' + esc(fmtSize(dataBytes(kn.img))) + '</span><button type="button" class="' + db + '" onclick="SNPremium.knClearImg()">Buang foto</button>' : '<span class="text-[11px] text-slate-400">JPG, PNG, atau WebP. Otomatis dikecilkan.</span>') + '</div>' +
+        '<div><button type="button" id="knAddBtn" onclick="SNPremium.knAdd()" class="' + ab + '">Tambah</button></div></div>' +
+        '<div class="' + sec + '"><h3 class="font-display font-extrabold text-sm text-brand-ink">Tayang sekarang (' + kl.length + ')</h3>' +
+        (kl.length ? kl.map((n) => { const im = knImgOk(n.image); return '<div class="' + row + '">' + (im ? '<img src="' + im + '" alt="" class="w-10 h-10 object-cover rounded-lg shrink-0">' : '') + '<div class="min-w-0 flex-1"><p class="font-display font-bold text-brand-ink truncate">' + esc(n.title) + '</p><p class="text-[11px] text-slate-500 truncate">' + esc(n.type === 'foto' ? 'Foto' : (n.source || '')) + ', hilang ' + esc(fmtDT(n.expiresAt)) + '</p></div><button type="button" class="' + db + '" onclick="SNPremium.knDel(\'' + esc(n.id) + '\')">Hapus</button></div>'; }).join('') : '<p class="text-xs text-slate-400">Belum ada berita atau foto.</p>') + '</div>';
     } else if (S.adm === 'paket') {
       const usingDefault = !realPlans().length;
       body = '<div class="' + sec + '"><div class="flex items-center justify-between gap-2"><div><h3 class="font-display font-extrabold text-sm text-brand-ink">Paket Premium</h3><p class="text-[11px] text-slate-500">' + (usingDefault ? 'Memakai paket bawaan. Edit atau tambah paket untuk menggantinya.' : 'Harga dan durasi dipakai langsung di halaman Premium.') + '</p></div>' +
@@ -13384,7 +13386,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   /* ---------- KNOWLEDGE: chat AI CS + berita mingguan ---------- */
   // Berita ditulis server (api/_lib/knowledge.js) ke koleksi sn_knowledge dan hilang otomatis 7 hari setelah ditambahkan.
   window.KNOWLEDGE = Array.isArray(window.KNOWLEDGE) ? window.KNOWLEDGE : [];
-  const kn = { baseline: null, busy: false, draft: '', msgs: null, owner: '' };
+  const kn = { baseline: null, busy: false, draft: '', msgs: null, owner: '', img: '', f: { url: '', title: '', sum: '' } };
   const KN_CHIPS = ['Apa berita terbaru?', 'Cara mengerjakan TryOut', 'Apa itu COIN?'];
   const emailKey = () => String((me() || {}).email || '').toLowerCase();
   const knItems = () => window.KNOWLEDGE.filter((n) => n && !n.deleted && Number(n.expiresAt || 0) > Date.now()).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
@@ -13433,7 +13435,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     '.kn-chips button{flex:0 0 auto;padding:7px 12px;border-radius:99px;border:1px solid rgba(201,162,75,.3);background:transparent;color:#e9cf86;font:700 12px "Plus Jakarta Sans",Inter,sans-serif;cursor:pointer}',
     '.kn-form{display:flex;gap:8px;padding:10px 12px 12px;border-top:1px solid rgba(201,162,75,.16)}',
     '.kn-form .snp-in{min-width:0}',
-    '.kn-form .snp-btn{padding:10px 18px}'
+    '.kn-form .snp-btn{padding:10px 18px}',
+    '.kn-img{display:block;width:100%;max-height:340px;object-fit:cover;border-radius:14px;margin:12px 0 2px;cursor:zoom-in;background:rgba(255,255,255,.05)}'
   ].join('');
   document.head.appendChild(knStyle);
 
@@ -13450,8 +13453,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 
   function knowledgeHtml() {
     return '<div class="kn-grid"><section aria-label="Berita Knowledge">' +
-      '<h2 class="snp-h2" style="margin-top:22px">Berita minggu ini</h2>' +
-      '<p class="snp-sub">Dipilih admin. Tiap berita tayang 7 hari, lalu hilang otomatis.</p>' +
+      '<h2 class="snp-h2" style="margin-top:22px">Berita dan foto minggu ini</h2>' +
+      '<p class="snp-sub">Dipilih admin. Tiap berita atau foto tayang 7 hari, lalu hilang otomatis.</p>' +
       '<div class="kn-feed" id="knFeed"></div></section>' +
       '<section class="kn-chat" aria-label="Chat dengan Kak Rina">' +
       '<div class="kn-chat-h"><span class="snp-ic"><i data-lucide="headset" class="w-4 h-4"></i></span><div><b>Kak Rina</b><small>Asisten AI StudyNotes. Bisa menjawab soal Premium dan berita di sini.</small></div>' +
@@ -13462,19 +13465,25 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       '</section></div>';
   }
 
+  const knImgOk = (v) => (typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(v) ? v : '');
   function knCard(n) {
     const isNew = Number(n.addedAt || 0) > Number(S.knPrev || 0);
     const href = safeUrl(n.url);
+    const img = knImgOk(n.image);
+    const zoom = 'SNPremium.knView(\'' + esc(n.id) + '\')';
     return '<article class="kn-card' + (isNew ? ' kn-new' : '') + '"><div class="kn-top"><span class="snp-chip">' + esc(n.source || 'Berita') + '</span>' +
       (isNew ? '<span class="kn-baru">Baru</span>' : '') + '<time>' + esc(ago(n.addedAt)) + '</time></div>' +
-      '<h3>' + esc(n.title) + '</h3><p>' + esc(n.summary) + '</p>' +
+      '<h3>' + esc(n.title) + '</h3>' +
+      (img ? '<img class="kn-img" src="' + img + '" alt="' + esc(n.title) + '" loading="lazy" onclick="' + zoom + '">' : '') +
+      (n.summary ? '<p>' + esc(n.summary) + '</p>' : '') +
       '<div class="kn-foot"><span>Tayang ' + esc(leftTxt(Number(n.expiresAt) - Date.now())) + ' lagi</span>' +
-      (href ? '<a class="snp-btn ghost" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">Baca sumber</a>' : '') + '</div></article>';
+      (href ? '<a class="snp-btn ghost" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">Baca sumber</a>'
+        : (img ? '<button type="button" class="snp-btn ghost" style="padding:7px 14px;font-size:12px" onclick="' + zoom + '">Perbesar foto</button>' : '')) + '</div></article>';
   }
   function knRenderNews() {
     const f = $('knFeed'); if (!f) return;
     const l = knItems();
-    f.innerHTML = l.length ? l.map(knCard).join('') : '<div class="snp-empty">Belum ada berita minggu ini. Kamu akan dapat notifikasi saat admin menambahkan berita baru.</div>';
+    f.innerHTML = l.length ? l.map(knCard).join('') : '<div class="snp-empty">Belum ada berita atau foto minggu ini. Kamu akan dapat notifikasi saat admin menambahkan yang baru.</div>';
   }
 
   function knMsgs() {
@@ -13539,7 +13548,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (kn.baseline == null) kn.baseline = newest;
     else if (newest > kn.baseline) {
       const n = knItems().find((x) => Number(x.addedAt) === newest);
-      if (!onTab && n && isPrem(me())) { try { showToast('Berita baru di KNOWLEDGE: ' + String(n.title).slice(0, 60)); } catch (e) {} }
+      if (!onTab && n && isPrem(me())) { try { showToast((n.type === 'foto' ? 'Foto baru' : 'Berita baru') + ' di KNOWLEDGE: ' + String(n.title).slice(0, 60)); } catch (e) {} }
       kn.baseline = newest;
     }
     if (onTab) { knMarkSeen(); knRenderNews(); } else if (!host.classList.contains('hidden')) knRenderDot();
@@ -13558,23 +13567,67 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (!r.ok) throw new Error(j.error || ('Permintaan gagal (' + r.status + ').'));
     return j;
   }
+  const dataBytes = (u) => Math.floor((String(u).length - String(u).indexOf(',') - 1) * 3 / 4);
+  function knField(k, v) { kn.f[k] = String(v || ''); }
+  // Foto dikecilkan dan dikompres di browser (maks 1280 px, JPEG) supaya muat di dokumen Firestore dan cepat dibuka.
+  function knPick(input) {
+    const f = input && input.files && input.files[0];
+    if (!f) return;
+    if (!/^image\//.test(f.type)) { showToast('Pilih file gambar (JPG, PNG, atau WebP).'); input.value = ''; return; }
+    if (f.size > 15 * MB) { showToast('Foto terlalu besar. Maksimal 15 MB.'); input.value = ''; return; }
+    const fr = new FileReader();
+    fr.onerror = () => showToast('Foto tidak bisa dibaca.');
+    fr.onload = () => {
+      const im = new Image();
+      im.onerror = () => showToast('Foto tidak bisa dibaca. Coba format JPG atau PNG.');
+      im.onload = () => {
+        let max = 1280, q = 0.82, out = '';
+        for (let i = 0; i < 8; i++) {
+          const sc = Math.min(1, max / Math.max(im.width, im.height));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(im.width * sc)); c.height = Math.max(1, Math.round(im.height * sc));
+          const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+          out = c.toDataURL('image/jpeg', q);
+          if (dataBytes(out) <= 380000) break;
+          q = Math.max(0.5, q - 0.1); max = Math.round(max * 0.85);
+        }
+        if (dataBytes(out) > 450000) { showToast('Foto terlalu besar. Pilih foto lain.'); return; }
+        kn.img = out;
+        window.renderAdminDashboardBody();
+      };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(f);
+  }
+  function knClearImg() { kn.img = ''; window.renderAdminDashboardBody(); }
+  function knView(id) {
+    const n = window.KNOWLEDGE.find((x) => x.id === id);
+    const img = n && knImgOk(n.image);
+    if (!img) return;
+    const ov = overlay('<img src="' + img + '" alt="' + esc(n.title) + '" style="display:block;width:100%;height:auto;border-radius:14px">' +
+      '<h3 class="snp-serif" style="font-size:22px;margin:12px 0 4px;color:#f6f0dc">' + esc(n.title) + '</h3>' +
+      (n.summary ? '<p class="snp-sub">' + esc(n.summary) + '</p>' : '') +
+      '<div style="margin-top:14px"><button type="button" class="snp-btn ghost" id="knClose">Tutup</button></div>');
+    ov.querySelector('#knClose').onclick = () => ov.close();
+  }
   async function knAdd() {
     const val = (id) => String(($(id) || {}).value || '').trim();
     const url = val('knUrl');
-    if (!/^https?:\/\//i.test(url)) { showToast('Isi link berita yang diawali https://'); return; }
+    if (!url && !kn.img) { showToast('Isi link berita atau pilih foto.'); return; }
+    if (url && !/^https?:\/\//i.test(url)) { showToast('Link berita harus diawali https://'); return; }
     const btn = $('knAddBtn');
-    if (btn) { btn.disabled = true; btn.textContent = 'Membaca link...'; }
+    if (btn) { btn.disabled = true; btn.textContent = url ? 'Membaca link...' : 'Mengirim foto...'; }
     try {
-      const j = await knCall({ kind: 'knowledge_add', url, title: val('knTitle'), summary: val('knSum') });
+      const j = await knCall({ kind: 'knowledge_add', url, title: val('knTitle'), summary: val('knSum'), image: kn.img });
       if (j.item) { upsert(window.KNOWLEDGE, j.item); kn.baseline = Math.max(kn.baseline || 0, Number(j.item.addedAt || 0)); }
-      showToast('Berita ditambahkan. Notifikasi terkirim ke ' + (j.sent || 0) + ' perangkat.');
-      ['knUrl', 'knTitle', 'knSum'].forEach((id) => { const e = $(id); if (e) e.value = ''; });
+      showToast((j.item && j.item.type === 'foto' ? 'Foto' : 'Berita') + ' ditambahkan. Notifikasi terkirim ke ' + (j.sent || 0) + ' perangkat.');
+      kn.img = ''; kn.f = { url: '', title: '', sum: '' };
       knowledgeSync();
       window.renderAdminDashboardBody();
     } catch (e) {
-      showToast(e.message || 'Gagal menambahkan berita.');
+      showToast(e.message || 'Gagal menambahkan.');
     } finally {
-      const b = $('knAddBtn'); if (b) { b.disabled = false; b.textContent = 'Tambah berita'; }
+      const b = $('knAddBtn'); if (b) { b.disabled = false; b.textContent = 'Tambah'; }
     }
   }
   async function knDel(id) {
@@ -13610,7 +13663,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     admCat(c) { S.admCat = c; refresh(); },
     grantForm, revoke,
     coin() { coinModal(); },
-    knowledgeSync, knSend, knChip, knDraft, knReset, knAdd, knDel
+    knowledgeSync, knSend, knChip, knDraft, knReset, knAdd, knDel, knPick, knClearImg, knView, knField
   };
   function planFormOpen(id) { planForm(id ? plans().find((x) => x.id === id) : null); }
   if (window.lucide) lucide.createIcons();
