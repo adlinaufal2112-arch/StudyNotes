@@ -4361,8 +4361,21 @@
         }
       });
       while (out.length && out[0].role !== 'user') out.shift();
+      if (out.length) out[0].content = CS_PREMIUM_KNOWLEDGE + '\n\nPERTANYAAN PENGGUNA:\n' + out[0].content;
       return out;
     }
+
+    const CS_PREMIUM_KNOWLEDGE = [
+      '[INFO RESMI STUDYNOTES - gunakan untuk menjawab; jangan bilang fitur ini tidak ada]',
+      'StudyNotes punya fitur PREMIUM HUB (tombol "Premium Hub" di header). Isinya: Bank Soal, TryOut TKA, TryOut UTBK, dan Video Belajar, dengan pilihan jenjang SMP/SMA.',
+      'Cara mengerjakan TryOut: masuk akun, buka Premium Hub, pilih tab TryOut TKA atau TryOut UTBK, pilih TryOut yang statusnya terbuka, lalu klik Mulai. Harus login dan punya akses Premium.',
+      'Jadwal: setiap TryOut punya waktu buka dan tenggat. Sebelum waktu buka statusnya Terkunci dan otomatis terbuka saat waktunya tiba. Setelah lewat tenggat tidak bisa dibuka biasa, tapi bisa dibuka dengan COIN.',
+      'COIN: 1 COIN = Rp2.000. 4 COIN membuka satu TryOut yang sudah lewat tenggat. COIN dibeli lewat tombol "Beli COIN" di Premium Hub.',
+      'Aturan pengerjaan: layar penuh dan waktu berjalan terus. Jika keluar dari web atau membuka tab baru, pengerjaan mengulang dari awal sementara waktu tetap berjalan. TryOut boleh dicicil (dikerjakan per subtes) asal selesai sebelum tenggat.',
+      'Nilai: keluar otomatis setelah tenggat selesai, dihitung dengan metode IRT.',
+      'Untuk harga akses Premium atau masalah teknis yang tidak ada di info ini, arahkan pengguna ke Premium Hub atau admin lewat WA CS. Jangan mengarang harga.',
+      '[AKHIR INFO]'
+    ].join('\n');
 
     async function getCsReplyText(userText, session) {
       const fallback = () => ({ text: generateCustomerServiceReply(userText, session), ai: false });
@@ -13430,6 +13443,19 @@ body.sn-on-premium #profileDropdownMenu .bg-brand-yellowSoft\/80{background:rgba
 body.sn-on-premium #profileDropdownMenu .bg-brand-yellowSoft\/80 *{color:#e9cf86!important}
 body.sn-on-premium #mobileBottomNavBar{background:#07140f!important;border-color:rgba(201,162,75,.25)!important}
 body.sn-on-premium #mobileBottomNavBar *{color:#c9d3c4}
+/* Live CS widget */
+body.sn-on-premium #liveCsWidget{background:#0c1d15!important;border-color:rgba(201,162,75,.3)!important}
+body.sn-on-premium #liveCsWidget :is(.bg-white,.bg-emerald-50\/90){background:#0c1d15!important;border-color:rgba(201,162,75,.2)!important}
+body.sn-on-premium #liveCsWidget .border-b,body.sn-on-premium #liveCsWidget .border-t{border-color:rgba(201,162,75,.2)!important}
+body.sn-on-premium #liveCsMessagesFeed,body.sn-on-premium #liveCsTypingIndicator{background:#07140f!important}
+body.sn-on-premium #liveCsMessagesFeed .bg-white{background:#12281d!important;color:#e9e4d2!important;border-color:rgba(201,162,75,.25)!important}
+body.sn-on-premium #liveCsMessagesFeed .text-brand-ink,body.sn-on-premium #liveCsMessagesFeed p{color:#e9e4d2}
+body.sn-on-premium #liveCsMessagesFeed .bg-brand-green p{color:#fff}
+body.sn-on-premium #liveCsMessagesFeed .text-slate-400{color:#a7b3a3!important}
+body.sn-on-premium #liveCsMessagesFeed .text-brand-green{color:#e9cf86!important}
+body.sn-on-premium #liveCsQuickReplies button{background:rgba(255,255,255,.05)!important;color:#e9cf86!important;border-color:rgba(201,162,75,.35)!important}
+body.sn-on-premium #liveCsMessageInput{background:#0a1a12!important;color:#f1ead6!important;border-color:rgba(201,162,75,.4)!important}
+body.sn-on-premium #liveCsTicketPill,body.sn-on-premium #liveCsWaEscalateLink{color:#e9cf86!important}
 body.sn-on-premium footer.navy-footer{background:#050f0a!important;border-color:rgba(201,162,75,.2)!important}
 body.sn-on-premium footer.navy-footer *{border-color:rgba(201,162,75,.2)!important}
 </style>
