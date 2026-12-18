@@ -176,6 +176,13 @@ async function purgeExpired() {
     const batch = S.db().batch();
     snap.docs.forEach((d) => batch.delete(d.ref));
     await batch.commit();
+    // Komentar milik postingan yang dihapus ikut dibersihkan (koleksi sn_knowledge_comments, lihat _lib/knreact.js).
+    for (const d of snap.docs) {
+      try {
+        const cs = await S.col('sn_knowledge_comments').where('newsId', '==', d.id).limit(450).get();
+        if (!cs.empty) { const b2 = S.db().batch(); cs.docs.forEach((c) => b2.delete(c.ref)); await b2.commit(); }
+      } catch (e) { console.warn('knowledge purge comments', e && e.message); }
+    }
     return snap.size;
   } catch (e) { console.warn('knowledge purge', e && e.message); return 0; }
 }
