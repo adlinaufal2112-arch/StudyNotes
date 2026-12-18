@@ -1,4 +1,5 @@
 // POST /api/push-send { kind: 'chat' | 'room', id, text }  (Authorization: Bearer <ID token>)
+// Juga menerima kind 'knowledge_add' | 'knowledge_delete' (khusus admin, lihat _lib/knowledge.js).
 // Server memastikan pengirim memang peserta percakapan, lalu mengirim push ke peserta lain.
 const S = require('./_lib/server');
 const P = require('./_lib/push');
@@ -10,6 +11,10 @@ module.exports = async (req, res) => {
   if (!user || user.anonymous || !user.email) return res.status(401).json({ error: 'Silakan masuk dulu.' });
   try {
     const body = S.readBody(req);
+    // Berita KNOWLEDGE (khusus admin) ditangani di _lib/knowledge.js (batas 12 fungsi di Vercel Hobby).
+    if (['knowledge_add', 'knowledge_delete'].includes(String(body.kind || ''))) {
+      return await require('./_lib/knowledge')(req, res, user, body);
+    }
     // Kejadian non-chat (pesanan, pencairan, ulasan, dll) ditangani di _lib/events.js (batas 12 fungsi di Vercel Hobby).
     if (['order', 'withdraw', 'withdraw_result', 'review', 'product', 'request'].includes(String(body.kind || ''))) {
       return await require('./_lib/events')(req, res, user, body);
@@ -62,3 +67,6 @@ module.exports = async (req, res) => {
     return res.status(500).json({ error: 'Server error' });
   }
 };
+
+// knowledge_add membaca halaman web dan memanggil Gemini, jadi butuh waktu lebih lama dari batas bawaan.
+module.exports.config = { maxDuration: 30 };
