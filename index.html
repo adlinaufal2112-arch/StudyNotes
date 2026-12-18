@@ -3096,7 +3096,7 @@
         if (window.__SN_checkQuota && window.__SN_checkQuota(err)) return;
         console.warn(`Firestore listener [${colName}]:`, err?.message || err);
         // Ditolak Rules untuk koleksi yang memang dibatasi (mis. pengunjung tamu): bukan masalah koneksi.
-        const RESTRICTED = ['sn_users', 'sn_orders', 'sn_withdrawals', 'sn_admin_withdrawals', 'sn_login_logs', 'sn_chats', 'sn_premium_items'];
+        const RESTRICTED = ['sn_users', 'sn_orders', 'sn_withdrawals', 'sn_admin_withdrawals', 'sn_login_logs', 'sn_chats', 'sn_premium_items', 'sn_knowledge'];
         if (err && err.code === 'permission-denied' && RESTRICTED.indexOf(colName) !== -1) return;
         updateCloudStatusUI(false, 'Local Mode');
       };
@@ -3481,6 +3481,7 @@
         });
         bindCol('sn_premium_plans', 'id', 'PREMIUM_PLANS', () => { if (window.SNPremium) window.SNPremium.refresh(); });
         bindCol('sn_premium_items', 'id', 'PREMIUM_ITEMS', () => { if (window.SNPremium) window.SNPremium.refresh(); });
+        bindCol('sn_knowledge', 'id', 'KNOWLEDGE', () => { if (window.SNPremium && window.SNPremium.knowledgeSync) window.SNPremium.knowledgeSync(); });
         bindCol('sn_reviews', 'id', 'REVIEWS', () => {
           if (typeof window.recalculateAllProductRatings === 'function') window.recalculateAllProductRatings(false);
           if (typeof window.renderProducts === 'function') window.renderProducts();
@@ -8840,7 +8841,8 @@
             navigateToPage('grup');
             selectActiveStudyRoom(id);
           } else if (kind === 'evt') {
-            if (id === 'orders' || id === 'payout') openSellerDashboard();
+            if (id === 'knowledge') { navigateToPage('premium'); if (window.SNPremium) window.SNPremium.tab('knowledge'); }
+            else if (id === 'orders' || id === 'payout') openSellerDashboard();
             else if (id.indexOf('review:') === 0) openPreviewModal(id.slice(7));
             else if (id.indexOf('admin-') === 0 && window.__SN_IS_ADMIN__ === true) {
               openAdminDashboard();
@@ -11950,9 +11952,9 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   const items = () => (window.PREMIUM_ITEMS || []).filter((i) => !i.deleted && TYPES[i.type]);
   const fmtDate = (ms) => new Date(ms).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; } };
-  const TABS = [['soal', 'Bank Soal', 'library'], ['tka', 'TryOut TKA', 'timer'], ['utbk', 'TryOut UTBK', 'timer'], ['video', 'Video Belajar', 'circle-play']];
+  const TABS = [['soal', 'Bank Soal', 'library'], ['tka', 'TryOut TKA', 'timer'], ['utbk', 'TryOut UTBK', 'timer'], ['video', 'Video Belajar', 'circle-play'], ['knowledge', 'KNOWLEDGE', 'newspaper']];
   const tabType = (k) => (k === 'tka' || k === 'utbk' ? 'tryout' : k);
-  const S = { tab: 'soal', q: '', subj: 'ALL', buying: false, adm: 'soal', admCat: 'ALL', admJn: 'ALL', code: '', jn: 'SMA' };
+  const S = { knPrev: 0, tab: 'soal', q: '', subj: 'ALL', buying: false, adm: 'soal', admCat: 'ALL', admJn: 'ALL', code: '', jn: 'SMA' };
   try { if (localStorage.getItem('sn_prem_jn') === 'SMP') S.jn = 'SMP'; } catch (e) {}
   // Jenjang item: field `jenjang`; item lama dibaca dari `level` (SMP) selain itu dianggap SMA.
   const jn = (i) => (i && (i.jenjang === 'SMP' || i.jenjang === 'SMA') ? i.jenjang : (i && i.level === 'SMP' ? 'SMP' : 'SMA'));
@@ -12050,18 +12052,19 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       (adm ? '<div style="margin-top:18px"><button class="snp-btn ghost" onclick="openAdminDashboard();switchAdminTab(\'premium\')">Kelola Premium</button></div>' : '') +
       '</section>' +
       '<div class="snp-tabs" role="tablist" aria-label="Konten premium">' + tabsFor().map((t) =>
-        '<button class="snp-tab" role="tab" aria-selected="' + (S.tab === t[0]) + '" onclick="SNPremium.tab(\'' + t[0] + '\')"><i data-lucide="' + t[2] + '"></i>' + t[1] + '</button>').join('') + '</div>' +
-      (S.tab === 'soal'
+        '<button class="snp-tab" role="tab" aria-selected="' + (S.tab === t[0]) + '" onclick="SNPremium.tab(\'' + t[0] + '\')"><i data-lucide="' + t[2] + '"></i>' + t[1] + (t[0] === 'knowledge' ? knDotHtml() : '') + '</button>').join('') + '</div>' +
+      (S.tab === 'knowledge' ? knowledgeHtml() : S.tab === 'soal'
         ? '<div class="snp-tools"><input class="snp-in" type="search" id="snpQ" placeholder="Cari materi, judul, atau kode (contoh: BS-MTK-01)" value="' + esc(S.code) + '" oninput="SNPremium.setCode(this.value)" autocomplete="off" spellcheck="false" aria-label="Cari Bank Soal"><button type="button" class="snp-btn" style="flex:0 0 auto" onclick="SNPremium.bankRank()">Peringkat</button></div>'
         : '<div class="snp-tools"><input class="snp-in" type="search" id="snpQ" placeholder="Cari judul atau mata pelajaran" value="' + esc(S.q) + '" oninput="SNPremium.setQ(this.value)">' +
           '<select class="snp-in" style="flex:0 0 auto" id="snpSubj" onchange="SNPremium.setSubj(this.value)"></select></div>') +
-      '<div class="snp-grid" id="snpGrid"></div>';
+      (S.tab === 'knowledge' ? '' : '<div class="snp-grid" id="snpGrid"></div>');
   }
 
   function renderPage() {
     const u = me();
     host.innerHTML = '<div class="snp-wrap">' + (isPrem(u) ? member(u) : paywall()) + '</div>';
     if (isPrem(u)) renderGrid(true);
+    if (isPrem(u) && S.tab === 'knowledge') knMount();
     if (window.lucide) lucide.createIcons();
   }
 
@@ -13315,7 +13318,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const db = 'px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 font-display font-bold text-[11px] cursor-pointer shrink-0';
     const ab = 'px-3 py-1.5 rounded-xl bg-brand-green text-white font-display font-bold text-[11px] cursor-pointer';
     const cnt = (t) => items().filter((i) => i.type === t).length;
-    const secs = [['soal', 'Bank Soal (' + cnt('soal') + ')'], ['tryout', 'TryOut (' + cnt('tryout') + ')'], ['video', 'Video (' + cnt('video') + ')'], ['paket', 'Paket'], ['member', 'Member']];
+    const secs = [['soal', 'Bank Soal (' + cnt('soal') + ')'], ['tryout', 'TryOut (' + cnt('tryout') + ')'], ['video', 'Video (' + cnt('video') + ')'], ['knowledge', 'Knowledge (' + knItems().length + ')'], ['paket', 'Paket'], ['member', 'Member']];
     const seg = '<div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">' + secs.map((x) => '<button type="button" onclick="SNPremium.adm(\'' + x[0] + '\')" class="px-3 py-1.5 rounded-xl text-xs font-display font-bold border cursor-pointer shrink-0 ' + (S.adm === x[0] ? 'bg-brand-green text-white border-brand-green' : 'bg-white text-slate-600 border-brand-border') + '">' + x[1] + '</button>').join('') + '</div>';
     const jchip = (c) => '<button type="button" onclick="SNPremium.admJn(\'' + c + '\')" class="px-2.5 py-1 rounded-lg text-[11px] font-display font-bold border cursor-pointer ' + (S.admJn === c ? 'bg-brand-ink text-white border-brand-ink' : 'bg-white text-slate-600 border-brand-border') + '">' + (c === 'ALL' ? 'Semua jenjang' : c) + '</button>';
     const jOk = (i) => S.admJn === 'ALL' || jn(i) === S.admJn;
@@ -13340,6 +13343,16 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         '<div class="flex gap-1.5 flex-wrap">' + ['ALL', 'SMP', 'SMA'].map(jchip).join('') + '</div>' +
         '<div class="flex gap-1.5">' + ['ALL', 'TKA', 'UTBK'].map(chip).join('') + '</div>' +
         (list.length ? list.map(itemRow).join('') : '<p class="text-xs text-slate-400">Belum ada TryOut.</p>') + '</div>';
+    } else if (S.adm === 'knowledge') {
+      const kl = knItems();
+      const inp = 'w-full px-3 py-2 rounded-xl border border-brand-border bg-white text-base text-brand-ink focus:outline-none focus:border-brand-green';
+      body = '<div class="' + sec + '"><div><h3 class="font-display font-extrabold text-sm text-brand-ink">Knowledge</h3><p class="text-[11px] text-slate-500">Tempel link berita. Server membaca isinya, merangkum, lalu mengirim notifikasi ke member Premium. Berita hilang otomatis 7 hari setelah ditambahkan.</p></div>' +
+        '<input id="knUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://contoh.com/berita" class="' + inp + '" aria-label="Link berita">' +
+        '<input id="knTitle" type="text" maxlength="120" placeholder="Judul manual (opsional)" class="' + inp + '" aria-label="Judul manual">' +
+        '<textarea id="knSum" rows="3" maxlength="600" placeholder="Ringkasan manual (opsional). Isi bila halaman tidak bisa dibaca otomatis." class="' + inp + '" aria-label="Ringkasan manual"></textarea>' +
+        '<div><button type="button" id="knAddBtn" onclick="SNPremium.knAdd()" class="' + ab + '">Tambah berita</button></div></div>' +
+        '<div class="' + sec + '"><h3 class="font-display font-extrabold text-sm text-brand-ink">Berita tayang (' + kl.length + ')</h3>' +
+        (kl.length ? kl.map((n) => '<div class="' + row + '"><div class="min-w-0"><p class="font-display font-bold text-brand-ink truncate">' + esc(n.title) + '</p><p class="text-[11px] text-slate-500 truncate">' + esc(n.source || '') + ', hilang ' + esc(fmtDT(n.expiresAt)) + '</p></div><button type="button" class="' + db + '" onclick="SNPremium.knDel(\'' + esc(n.id) + '\')">Hapus</button></div>').join('') : '<p class="text-xs text-slate-400">Belum ada berita.</p>') + '</div>';
     } else if (S.adm === 'paket') {
       const usingDefault = !realPlans().length;
       body = '<div class="' + sec + '"><div class="flex items-center justify-between gap-2"><div><h3 class="font-display font-extrabold text-sm text-brand-ink">Paket Premium</h3><p class="text-[11px] text-slate-500">' + (usingDefault ? 'Memakai paket bawaan. Edit atau tambah paket untuk menggantinya.' : 'Harga dan durasi dipakai langsung di halaman Premium.') + '</p></div>' +
@@ -13368,6 +13381,212 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (m && !m.classList.contains('hidden') && state.adminTab === 'premium') window.renderAdminDashboardBody();
   }
 
+  /* ---------- KNOWLEDGE: chat AI CS + berita mingguan ---------- */
+  // Berita ditulis server (api/_lib/knowledge.js) ke koleksi sn_knowledge dan hilang otomatis 7 hari setelah ditambahkan.
+  window.KNOWLEDGE = Array.isArray(window.KNOWLEDGE) ? window.KNOWLEDGE : [];
+  const kn = { baseline: null, busy: false, draft: '', msgs: null, owner: '' };
+  const KN_CHIPS = ['Apa berita terbaru?', 'Cara mengerjakan TryOut', 'Apa itu COIN?'];
+  const emailKey = () => String((me() || {}).email || '').toLowerCase();
+  const knItems = () => window.KNOWLEDGE.filter((n) => n && !n.deleted && Number(n.expiresAt || 0) > Date.now()).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  const knSeenKey = () => 'sn_kn_seen_' + emailKey();
+  const knGetSeen = () => { try { return Number(localStorage.getItem(knSeenKey()) || 0); } catch (e) { return 0; } };
+  const knNewest = () => knItems().reduce((m, n) => Math.max(m, Number(n.addedAt || 0)), 0);
+  const knMarkSeen = () => { try { localStorage.setItem(knSeenKey(), String(Math.max(knGetSeen(), knNewest()))); } catch (e) {} };
+  const knUnseen = () => { const s = knGetSeen(); return knItems().filter((n) => Number(n.addedAt || 0) > s).length; };
+  function knEnter() { S.knPrev = knGetSeen(); knMarkSeen(); }
+  const ago = (ms) => { const m = Math.floor((Date.now() - ms) / 6e4); if (m < 1) return 'baru saja'; if (m < 60) return m + ' menit lalu'; const h = Math.floor(m / 60); return h < 24 ? h + ' jam lalu' : Math.floor(h / 24) + ' hari lalu'; };
+
+  const knStyle = document.createElement('style');
+  knStyle.textContent = [
+    '.snp-tab .kn-dot{min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:#e5484d;color:#fff;font:800 10px/18px "Plus Jakarta Sans",Inter,sans-serif;text-align:center}',
+    '.snp-tab .kn-dot[hidden]{display:none}',
+    '.kn-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:22px;align-items:start}',
+    '@media(max-width:860px){.kn-grid{grid-template-columns:1fr;gap:6px}}',
+    '.kn-feed{display:flex;flex-direction:column;gap:12px;margin-top:14px}',
+    '.kn-card{padding:18px 18px 16px;border-radius:20px;border:1px solid rgba(201,162,75,.18);border-left:3px solid rgba(201,162,75,.45);background:rgba(255,255,255,.035)}',
+    '.kn-card.kn-new{border-left-color:#e9cf86;background:linear-gradient(170deg,rgba(201,162,75,.12),rgba(255,255,255,.03))}',
+    '.kn-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:#8fa08b}',
+    '.kn-top time{margin-left:auto}',
+    '.kn-baru{padding:2px 9px;border-radius:99px;background:#c9a24b;color:#2a1d02;font:800 10.5px "Plus Jakarta Sans",Inter,sans-serif}',
+    '.kn-card h3{font:400 22px/1.2 "Instrument Serif",Georgia,serif;color:#f6f0dc;margin:10px 0 6px}',
+    '.kn-card p{font-size:13.5px;line-height:1.65;color:#b9c4b4}',
+    '.kn-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:11.5px;color:#8fa08b;flex-wrap:wrap}',
+    '.kn-foot a{padding:7px 14px;font-size:12px;text-decoration:none}',
+    '.kn-chat{position:sticky;top:12px;display:flex;flex-direction:column;height:min(620px,calc(100dvh - 40px));margin-top:22px;border-radius:22px;border:1px solid rgba(201,162,75,.25);background:rgba(255,255,255,.035);overflow:hidden}',
+    '@media(max-width:860px){.kn-chat{position:static;height:520px;margin-top:18px}}',
+    '.kn-chat-h{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid rgba(201,162,75,.16)}',
+    '.kn-chat-h b{display:block;font:800 14px "Plus Jakarta Sans",Inter,sans-serif;color:#f6f0dc}',
+    '.kn-chat-h small{display:block;font-size:11.5px;line-height:1.4;color:#a7b3a3}',
+    '.kn-reset{margin-left:auto;flex:0 0 auto;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:11px;border:1px solid rgba(201,162,75,.3);background:transparent;color:#e9cf86;cursor:pointer}',
+    '.kn-msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}',
+    '.kn-b{max-width:88%;padding:10px 13px;border-radius:16px;font-size:13.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word}',
+    '.kn-b.bot{align-self:flex-start;background:rgba(255,255,255,.07);color:#e9e4d2;border-bottom-left-radius:6px}',
+    '.kn-b.me{align-self:flex-end;background:linear-gradient(135deg,#f6e4a6,#c9a24b);color:#2a1d02;border-bottom-right-radius:6px}',
+    '.kn-b.err{color:#f3b3b3}',
+    '.kn-typing{display:flex;gap:5px;padding:13px 15px}',
+    '.kn-typing i{width:6px;height:6px;border-radius:50%;background:#a7b3a3;animation:knBlink 1.2s infinite}',
+    '.kn-typing i:nth-child(2){animation-delay:.2s}.kn-typing i:nth-child(3){animation-delay:.4s}',
+    '@keyframes knBlink{0%,80%,100%{opacity:.25}40%{opacity:1}}',
+    '@media(prefers-reduced-motion:reduce){.kn-typing i{animation:none;opacity:.7}}',
+    '.kn-chips{display:flex;gap:6px;overflow-x:auto;padding:0 14px 10px}',
+    '.kn-chips::-webkit-scrollbar{display:none}',
+    '.kn-chips button{flex:0 0 auto;padding:7px 12px;border-radius:99px;border:1px solid rgba(201,162,75,.3);background:transparent;color:#e9cf86;font:700 12px "Plus Jakarta Sans",Inter,sans-serif;cursor:pointer}',
+    '.kn-form{display:flex;gap:8px;padding:10px 12px 12px;border-top:1px solid rgba(201,162,75,.16)}',
+    '.kn-form .snp-in{min-width:0}',
+    '.kn-form .snp-btn{padding:10px 18px}'
+  ].join('');
+  document.head.appendChild(knStyle);
+
+  function knDotHtml() {
+    const n = knUnseen();
+    return '<span class="kn-dot" id="knDot"' + (n > 0 && S.tab !== 'knowledge' ? '' : ' hidden') + '>' + n + '</span>';
+  }
+  function knRenderDot() {
+    const d = $('knDot'); if (!d) return;
+    const n = knUnseen();
+    d.textContent = n;
+    d.hidden = !(n > 0 && S.tab !== 'knowledge');
+  }
+
+  function knowledgeHtml() {
+    return '<div class="kn-grid"><section aria-label="Berita Knowledge">' +
+      '<h2 class="snp-h2" style="margin-top:22px">Berita minggu ini</h2>' +
+      '<p class="snp-sub">Dipilih admin. Tiap berita tayang 7 hari, lalu hilang otomatis.</p>' +
+      '<div class="kn-feed" id="knFeed"></div></section>' +
+      '<section class="kn-chat" aria-label="Chat dengan Kak Rina">' +
+      '<div class="kn-chat-h"><span class="snp-ic"><i data-lucide="headset" class="w-4 h-4"></i></span><div><b>Kak Rina</b><small>Asisten AI StudyNotes. Bisa menjawab soal Premium dan berita di sini.</small></div>' +
+      '<button type="button" class="kn-reset" onclick="SNPremium.knReset()" title="Mulai percakapan baru" aria-label="Mulai percakapan baru"><i data-lucide="rotate-ccw" class="w-4 h-4"></i></button></div>' +
+      '<div class="kn-msgs" id="knMsgs" aria-live="polite"></div>' +
+      '<div class="kn-chips">' + KN_CHIPS.map((c, i) => '<button type="button" onclick="SNPremium.knChip(' + i + ')">' + esc(c) + '</button>').join('') + '</div>' +
+      '<form class="kn-form" onsubmit="return SNPremium.knSend(event)"><input id="knIn" class="snp-in" maxlength="400" autocomplete="off" placeholder="Tulis pertanyaanmu" aria-label="Pertanyaan untuk Kak Rina" oninput="SNPremium.knDraft(this.value)"><button type="submit" class="snp-btn" id="knSendBtn">Kirim</button></form>' +
+      '</section></div>';
+  }
+
+  function knCard(n) {
+    const isNew = Number(n.addedAt || 0) > Number(S.knPrev || 0);
+    const href = safeUrl(n.url);
+    return '<article class="kn-card' + (isNew ? ' kn-new' : '') + '"><div class="kn-top"><span class="snp-chip">' + esc(n.source || 'Berita') + '</span>' +
+      (isNew ? '<span class="kn-baru">Baru</span>' : '') + '<time>' + esc(ago(n.addedAt)) + '</time></div>' +
+      '<h3>' + esc(n.title) + '</h3><p>' + esc(n.summary) + '</p>' +
+      '<div class="kn-foot"><span>Tayang ' + esc(leftTxt(Number(n.expiresAt) - Date.now())) + ' lagi</span>' +
+      (href ? '<a class="snp-btn ghost" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">Baca sumber</a>' : '') + '</div></article>';
+  }
+  function knRenderNews() {
+    const f = $('knFeed'); if (!f) return;
+    const l = knItems();
+    f.innerHTML = l.length ? l.map(knCard).join('') : '<div class="snp-empty">Belum ada berita minggu ini. Kamu akan dapat notifikasi saat admin menambahkan berita baru.</div>';
+  }
+
+  function knMsgs() {
+    const k = emailKey();
+    if (kn.owner !== k) { kn.owner = k; kn.msgs = null; }
+    if (!kn.msgs) { try { kn.msgs = JSON.parse(sessionStorage.getItem('sn_kn_chat_' + k) || '[]') || []; } catch (e) { kn.msgs = []; } }
+    return kn.msgs;
+  }
+  const knSave = () => { try { sessionStorage.setItem('sn_kn_chat_' + emailKey(), JSON.stringify(knMsgs().slice(-20))); } catch (e) {} };
+  function knRenderMsgs() {
+    const box = $('knMsgs'); if (!box) return;
+    const bub = (m) => '<div class="kn-b ' + (m.role === 'user' ? 'me' : 'bot') + (m.err ? ' err' : '') + '">' + esc(m.content) + '</div>';
+    box.innerHTML = '<div class="kn-b bot">Halo, aku Kak Rina, asisten AI StudyNotes. Tanya soal Premium, TryOut, atau berita Knowledge minggu ini.</div>' +
+      knMsgs().map(bub).join('') + (kn.busy ? '<div class="kn-b bot kn-typing" role="status" aria-label="Kak Rina sedang mengetik"><i></i><i></i><i></i></div>' : '');
+    box.scrollTop = box.scrollHeight;
+    const b = $('knSendBtn'); if (b) b.disabled = kn.busy;
+  }
+  function knMount() {
+    knRenderNews(); knRenderMsgs();
+    const inp = $('knIn'); if (inp && kn.draft) inp.value = kn.draft;
+    if (window.lucide) lucide.createIcons();
+  }
+
+  async function knAsk() {
+    kn.busy = true; knRenderMsgs();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 25000);
+    try {
+      const A = window.__SN_AUTH__;
+      const token = A ? await A.getIdToken() : '';
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = 'Bearer ' + token;
+      const messages = knMsgs().filter((m) => !m.err).slice(-12).map((m) => ({ role: m.role, content: m.content }));
+      const r = await fetch('/api/cs-chat', { method: 'POST', headers, body: JSON.stringify({ messages, knowledge: true }), signal: ctrl.signal });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.reply) throw new Error(j.error || ('HTTP ' + r.status));
+      knMsgs().push({ role: 'assistant', content: String(j.reply).replace(/\*\*/g, '').trim() });
+    } catch (e) {
+      knMsgs().push({ role: 'assistant', err: true, content: 'Kak Rina sedang sibuk. Coba kirim ulang sebentar lagi, atau hubungi WhatsApp CS 08981287929.' });
+    } finally {
+      clearTimeout(timer); kn.busy = false; knSave(); knRenderMsgs();
+    }
+  }
+  function knSend(ev, preset) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    const inp = $('knIn');
+    const text = String(preset != null ? preset : (inp ? inp.value : '')).trim().slice(0, 400);
+    if (!text || kn.busy) return false;
+    knMsgs().push({ role: 'user', content: text });
+    kn.draft = ''; if (inp) inp.value = '';
+    knSave(); knAsk();
+    return false;
+  }
+  function knChip(i) { if (KN_CHIPS[i]) knSend(null, KN_CHIPS[i]); }
+  function knDraft(v) { kn.draft = String(v || ''); }
+  function knReset() { if (kn.busy) return; kn.msgs = []; knSave(); knRenderMsgs(); }
+
+  // Dipanggil tiap koleksi sn_knowledge berubah.
+  function knowledgeSync() {
+    const newest = knNewest();
+    const onTab = !host.classList.contains('hidden') && S.tab === 'knowledge';
+    if (kn.baseline == null) kn.baseline = newest;
+    else if (newest > kn.baseline) {
+      const n = knItems().find((x) => Number(x.addedAt) === newest);
+      if (!onTab && n && isPrem(me())) { try { showToast('Berita baru di KNOWLEDGE: ' + String(n.title).slice(0, 60)); } catch (e) {} }
+      kn.baseline = newest;
+    }
+    if (onTab) { knMarkSeen(); knRenderNews(); } else if (!host.classList.contains('hidden')) knRenderDot();
+    const m = $('adminDashboardModal');
+    if (m && !m.classList.contains('hidden') && state.adminTab === 'premium' && S.adm === 'knowledge') window.renderAdminDashboardBody();
+  }
+  // Tampilan sisa waktu dan berita kedaluwarsa diperbarui tiap menit.
+  setInterval(() => { if (!host.classList.contains('hidden') && S.tab === 'knowledge') knRenderNews(); }, 60000);
+
+  /* Admin: tambah dan hapus berita lewat server (server membaca link, merangkum, lalu kirim notifikasi). */
+  async function knCall(body) {
+    const A = window.__SN_AUTH__; if (!A) throw new Error('Belum masuk.');
+    const token = await A.getIdToken();
+    const r = await fetch('/api/push-send', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('Permintaan gagal (' + r.status + ').'));
+    return j;
+  }
+  async function knAdd() {
+    const val = (id) => String(($(id) || {}).value || '').trim();
+    const url = val('knUrl');
+    if (!/^https?:\/\//i.test(url)) { showToast('Isi link berita yang diawali https://'); return; }
+    const btn = $('knAddBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Membaca link...'; }
+    try {
+      const j = await knCall({ kind: 'knowledge_add', url, title: val('knTitle'), summary: val('knSum') });
+      if (j.item) { upsert(window.KNOWLEDGE, j.item); kn.baseline = Math.max(kn.baseline || 0, Number(j.item.addedAt || 0)); }
+      showToast('Berita ditambahkan. Notifikasi terkirim ke ' + (j.sent || 0) + ' perangkat.');
+      ['knUrl', 'knTitle', 'knSum'].forEach((id) => { const e = $(id); if (e) e.value = ''; });
+      knowledgeSync();
+      window.renderAdminDashboardBody();
+    } catch (e) {
+      showToast(e.message || 'Gagal menambahkan berita.');
+    } finally {
+      const b = $('knAddBtn'); if (b) { b.disabled = false; b.textContent = 'Tambah berita'; }
+    }
+  }
+  async function knDel(id) {
+    if (!window.confirm('Hapus berita ini dari Knowledge?')) return;
+    try {
+      await knCall({ kind: 'knowledge_delete', id });
+      const it = window.KNOWLEDGE.find((x) => x.id === id); if (it) it.deleted = true;
+      knowledgeSync(); window.renderAdminDashboardBody();
+      showToast('Berita dihapus.');
+    } catch (e) { showToast(e.message || 'Gagal menghapus berita.'); }
+  }
+
   // Kartu TryOut diperbarui berkala supaya kunci terbuka dan tenggat tertutup otomatis tanpa muat ulang.
   setInterval(() => { if (!host.classList.contains('hidden') && (S.tab === 'tka' || S.tab === 'utbk') && !document.querySelector('.snp-ov')) renderGrid(false); }, 30000);
   window.SNPremium = {
@@ -13376,7 +13595,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     open: openItem,
     bankEditor, bankRank, bankResults,
     scrollPlans() { const e = $('snpPlans'); if (e) e.scrollIntoView({ behavior: 'smooth' }); },
-    tab(t) { S.tab = t; S.subj = 'ALL'; renderPage(); },
+    tab(t) { S.tab = t; S.subj = 'ALL'; if (t === 'knowledge') knEnter(); renderPage(); },
     setQ(v) { S.q = v; renderGrid(false); },
     setCode(v) { S.code = v; renderGrid(false); },
     jn(v) { S.jn = v === 'SMP' ? 'SMP' : 'SMA'; try { localStorage.setItem('sn_prem_jn', S.jn); } catch (e) {} if (S.jn === 'SMP' && S.tab === 'utbk') S.tab = 'tka'; S.subj = 'ALL'; renderPage(); },
@@ -13390,7 +13609,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     adm(k) { S.adm = k; refresh(); },
     admCat(c) { S.admCat = c; refresh(); },
     grantForm, revoke,
-    coin() { coinModal(); }
+    coin() { coinModal(); },
+    knowledgeSync, knSend, knChip, knDraft, knReset, knAdd, knDel
   };
   function planFormOpen(id) { planForm(id ? plans().find((x) => x.id === id) : null); }
   if (window.lucide) lucide.createIcons();
