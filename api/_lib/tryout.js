@@ -310,6 +310,48 @@ async function myResult(user, body, res) {
   return res.status(200).json(out);
 }
 
+/* ---------------- Peringkat (leaderboard) Top 10 ---------------- */
+// Hanya nilai tepat waktu yang masuk (susulan tidak pernah masuk). Email tidak dikirim ke browser.
+const BOARD_TOP = 10;
+function rankRows(rows, key) {
+  const sorted = rows.slice().sort((x, y) => y[key] - x[key]);
+  let last = null, rk = 0;
+  sorted.forEach((r, i) => { if (r[key] !== last) { rk = i + 1; last = r[key]; } r.pos = rk; });
+  return sorted;
+}
+async function board(user, body, res) {
+  const itemId = String(body.itemId || '');
+  const email = user.email.toLowerCase();
+  if (!isPremiumUser(email, await userInfo(email))) return res.status(403).json({ error: 'TryOut khusus akun Premium.' });
+  const it = await loadItem(itemId);
+  if (!it) return res.status(404).json({ error: 'TryOut tidak ditemukan.' });
+  if (!Number(it.deadline || 0)) return res.status(200).json({ status: 'none' });
+  const fin = await finalize(itemId, false);
+  if (fin.status !== 'final') return res.status(200).json({ status: fin.status, deadline: Number(it.deadline), serverNow: Date.now() });
+  const rs = (await results().where('itemId', '==', itemId).get()).docs.map((d) => d.data());
+  const pub = (r, mine) => ({ name: String(r.name || 'Peserta').slice(0, 40), score: r.score, correct: r.correct, total: r.total, rank: r.pos, me: mine });
+  const subOut = {};
+  const bySub = {};
+  rs.forEach((r) => { (bySub[r.subtestId] = bySub[r.subtestId] || []).push(Object.assign({}, r)); });
+  Object.keys(bySub).forEach((sid) => {
+    const sorted = rankRows(bySub[sid], 'score');
+    const mine = sorted.find((r) => r.email === email);
+    subOut[sid] = { participants: sorted.length, top: sorted.slice(0, BOARD_TOP).map((r) => pub(r, r.email === email)), mine: mine ? pub(mine, true) : null };
+  });
+  // Gabungan: rata-rata skor semua subtes yang dikerjakan peserta.
+  const per = {};
+  rs.forEach((r) => { const p = per[r.email] = per[r.email] || { email: r.email, name: r.name, sum: 0, n: 0, correct: 0, total: 0 }; p.sum += r.score; p.n += 1; p.correct += r.correct; p.total += r.total; });
+  const all = Object.keys(per).map((k) => { const p = per[k]; return { email: p.email, name: p.name, score: Math.round(p.sum / p.n), correct: p.correct, total: p.total, subtests: p.n }; });
+  const sortedAll = rankRows(all, 'score');
+  const meAll = sortedAll.find((r) => r.email === email);
+  const pubAll = (r, mine) => Object.assign(pub(r, mine), { subtests: r.subtests });
+  return res.status(200).json({
+    status: 'final', serverNow: Date.now(),
+    overall: { participants: sortedAll.length, top: sortedAll.slice(0, BOARD_TOP).map((r) => pubAll(r, r.email === email)), mine: meAll ? pubAll(meAll, true) : null },
+    subtests: subOut
+  });
+}
+
 /* ---------------- Admin: ringkasan dan hitung ulang ---------------- */
 async function adminSummary(user, body, res) {
   const email = user.email.toLowerCase();
@@ -331,4 +373,4 @@ async function adminSummary(user, body, res) {
   return res.status(200).json({ status: fin.status, deadline: Number(it.deadline || 0), people: people.size, count, top, finalizedAt: fin.info ? fin.info.finalizedAt : 0, subtests: fin.info ? fin.info.subtests : {} });
 }
 
-module.exports = { unlock, submit, myResult, adminSummary, finalize, calibrate, toScale, isCorrect, GRACE_MS };
+module.exports = { unlock, submit, myResult, board, adminSummary, finalize, calibrate, toScale, isCorrect, GRACE_MS };
