@@ -13397,5 +13397,52 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 })();
 </script>
 
+
+<!-- PREMIUM THEME OVERRIDE v1: tampilan halaman Premium (gelap selaras, tombol Kembali ke Store) -->
+<style id="snpThemeOverride">
+/* Overlay admin/form premium: putih -> gelap */
+.snp-box.light{background:#0c1d15!important;color:#e9e4d2!important;border-color:rgba(201,162,75,.3)!important}
+.snp-box.light h1,.snp-box.light h2,.snp-box.light h3,.snp-box.light h4,.snp-box.light label{color:#f6f0dc!important}
+.snp-f{color:#b9c4b4!important}
+.snp-box.light input,.snp-box.light select,.snp-box.light textarea{background:#0a1a12!important;color:#f1ead6!important;border-color:rgba(201,162,75,.3)!important}
+.snx-q,.snx-prev,.snx-foot{background:#0a1a12!important;color:#e9e4d2!important;border-color:rgba(201,162,75,.25)!important}
+.snx-btn{background:#0a1a12!important;color:#e9cf86!important;border-color:rgba(201,162,75,.4)!important}
+.snx-btn.del,[data-a="del"],[data-a="no"]{background:#2a1212!important;color:#f3b4b4!important;border-color:rgba(220,100,100,.4)!important}
+/* Tombol kembali */
+#snpBackBar{display:none;background:#07140f;padding:14px 16px 0}
+body.sn-on-premium #snpBackBar{display:block}
+#snpBackBar .in{max-width:72rem;margin:0 auto}
+#snpBackBar button{background:transparent;color:#e9cf86;border:1px solid rgba(201,162,75,.55);border-radius:12px;padding:9px 16px;font:800 13px "Plus Jakarta Sans",Inter,system-ui,sans-serif;cursor:pointer;transition:background .15s}
+#snpBackBar button:hover{background:rgba(201,162,75,.14)}
+/* Halaman Premium */
+body.sn-on-premium{background:#07140f!important;color-scheme:dark}
+body.sn-on-premium #sectionShortcutBar,body.sn-on-premium #floatingWaBtn{display:none!important}
+body.sn-on-premium header.sticky{background:rgba(7,20,15,.92)!important;border-color:rgba(201,162,75,.25)!important;box-shadow:none!important}
+body.sn-on-premium header.sticky input,body.sn-on-premium header.sticky select{background:rgba(255,255,255,.05)!important;color:#e9e4d2!important;border-color:rgba(201,162,75,.3)!important}
+body.sn-on-premium header.sticky button:not(#snpHeaderBtn){background:rgba(255,255,255,.05)!important;color:#e9e4d2!important;border-color:rgba(201,162,75,.3)!important}
+body.sn-on-premium header.sticky .text-\[\#0F172A\],body.sn-on-premium header.sticky h1,body.sn-on-premium header.sticky a{color:#f6f0dc}
+body.sn-on-premium #mobileBottomNavBar{background:#07140f!important;border-color:rgba(201,162,75,.25)!important}
+body.sn-on-premium #mobileBottomNavBar *{color:#c9d3c4}
+body.sn-on-premium footer.navy-footer{background:#050f0a!important;border-color:rgba(201,162,75,.2)!important}
+body.sn-on-premium footer.navy-footer *{border-color:rgba(201,162,75,.2)!important}
+</style>
+<script>
+(function(){
+  var bar=document.createElement('div');bar.id='snpBackBar';
+  bar.innerHTML='<div class="in"><button type="button" id="snpBackBtn">Kembali ke Store</button></div>';
+  var h=document.getElementById('pageViewPremium');
+  if(h&&h.parentNode)h.parentNode.insertBefore(bar,h);
+  document.getElementById('snpBackBtn').addEventListener('click',function(){navigateToPage('market');window.scrollTo(0,0);});
+  var _n=window.navigateToPage;
+  if(typeof _n==='function'){
+    window.navigateToPage=function(key){
+      var r=_n.apply(this,arguments);
+      document.body.classList.toggle('sn-on-premium',key==='premium');
+      return r;
+    };
+  }
+})();
+</script>
+
 </body>
 </html>
