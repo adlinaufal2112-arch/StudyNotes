@@ -1,3 +1,4 @@
+// Item bisa berupa berita (link, boleh dengan foto sampul) atau foto saja. Foto dikirim browser sebagai data URL yang sudah dikompres.
 // Dipanggil dari api/push-send.js (POST { kind: 'knowledge_add' | 'knowledge_delete', ... }, Authorization: Bearer <ID token>).
 // Khusus admin. Folder _lib tidak dihitung sebagai Serverless Function di Vercel (batas 12 fungsi Hobby).
 //   knowledge_add     { url, title?, summary? }  baca isi link, ringkas, simpan ke sn_knowledge, kirim push ke member Premium
@@ -9,10 +10,29 @@ const S = require('./server');
 const P = require('./push');
 
 const KN_MS = 7 * 86400000;
+const MAX_IMG = 500000; // ukuran foto hasil dekode (byte); dokumen Firestore maksimal 1 MiB
 const MAX_HTML = 1500000;
 const bad = (msg, status) => { const e = new Error(msg); e.status = status || 400; return e; };
 const lc = (v) => String(v || '').trim().toLowerCase();
 const clip = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
+
+// ---------- Foto: hanya JPEG/PNG/WebP asli, dicek dari isi berkas (bukan dari klaim browser) ----------
+function checkImage(v) {
+  const s = String(v || '');
+  if (!s) return '';
+  const m = /^data:image\/(jpeg|png|webp);base64,/.exec(s.slice(0, 40));
+  if (!m || s.length > 800000) throw bad('Foto tidak valid atau terlalu besar.');
+  const b64 = s.slice(m[0].length);
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) throw bad('Foto tidak valid.');
+  const buf = Buffer.from(b64, 'base64');
+  if (buf.length < 100 || buf.length > MAX_IMG) throw bad('Ukuran foto terlalu besar. Pilih foto lain.');
+  let type = '';
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) type = 'jpeg';
+  else if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) type = 'png';
+  else if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') type = 'webp';
+  if (!type) throw bad('Berkas bukan foto yang valid.');
+  return 'data:image/' + type + ';base64,' + b64;
+}
 
 // ---------- Keamanan: hanya alamat publik (cegah SSRF ke jaringan internal) ----------
 function privateIp(ip) {
@@ -128,7 +148,7 @@ async function summarize(page) {
 }
 
 // ---------- Notifikasi ke member Premium ----------
-async function notifyPremium(sender, title) {
+async function notifyPremium(sender, title, isPhoto) {
   const emails = new Set();
   try {
     const snap = await S.col('sn_users').where('premiumUntil', '>', Date.now()).get();
@@ -138,7 +158,7 @@ async function notifyPremium(sender, title) {
   emails.delete(sender);
   const list = Array.from(emails).slice(0, 1000);
   if (!list.length) return 0;
-  const payload = P.eventPayload('Berita baru di KNOWLEDGE', title, 'evt:knowledge');
+  const payload = P.eventPayload(isPhoto ? 'Foto baru di KNOWLEDGE' : 'Berita baru di KNOWLEDGE', title, 'evt:knowledge');
   const chunks = [];
   for (let i = 0; i < list.length; i += 50) chunks.push(list.slice(i, i + 50));
   const out = await Promise.race([
@@ -184,29 +204,31 @@ module.exports = async (req, res, user, body) => {
 
     if (kind !== 'knowledge_add') return res.status(400).json({ error: 'Jenis tidak dikenal.' });
 
-    let url;
-    try { url = new URL(String(body.url || '').trim()); } catch (e) { throw bad('Link tidak valid.'); }
-    if (url.href.length > 1000) throw bad('Link terlalu panjang.');
+    const rawUrl = String(body.url || '').trim();
+    const image = checkImage(body.image);
+    if (!rawUrl && !image) throw bad('Isi link berita atau pilih foto.');
     const manualTitle = clip(body.title, 120);
     const manualSummary = clip(body.summary, 600);
 
-    // Cegah berita ganda untuk link yang sama selama masih tayang.
-    const dup = await S.col('sn_knowledge').where('url', '==', url.href).get();
-    if (dup.docs.some((d) => { const x = d.data(); return !x.deleted && Number(x.expiresAt || 0) > Date.now(); })) {
-      return res.status(409).json({ error: 'Link ini sudah ada di Knowledge.' });
-    }
-
-    let page = null, reason = '';
-    try {
-      const got = await fetchPage(url.href);
-      page = extract(got.html);
-    } catch (e) { reason = e && e.message ? e.message : 'Gagal membaca halaman.'; }
-
-    if (!page && !(manualTitle && manualSummary)) {
-      throw bad(reason + ' Isi judul dan ringkasan manual, lalu coba lagi.');
-    }
-    if (page && !page.title && !page.text && !manualTitle) {
-      throw bad('Isi halaman tidak bisa dibaca (mungkin diblokir atau butuh login). Isi judul dan ringkasan manual, lalu coba lagi.');
+    let url = null, page = null, reason = '';
+    if (rawUrl) {
+      try { url = new URL(rawUrl); } catch (e) { throw bad('Link tidak valid.'); }
+      if (url.href.length > 1000) throw bad('Link terlalu panjang.');
+      // Cegah berita ganda untuk link yang sama selama masih tayang.
+      const dup = await S.col('sn_knowledge').where('url', '==', url.href).get();
+      if (dup.docs.some((d) => { const x = d.data(); return !x.deleted && Number(x.expiresAt || 0) > Date.now(); })) {
+        return res.status(409).json({ error: 'Link ini sudah ada di Knowledge.' });
+      }
+      try {
+        const got = await fetchPage(url.href);
+        page = extract(got.html);
+      } catch (e) { reason = e && e.message ? e.message : 'Gagal membaca halaman.'; }
+      if (!page && !(manualTitle && manualSummary)) {
+        throw bad(reason + ' Isi judul dan ringkasan manual, lalu coba lagi.');
+      }
+      if (page && !page.title && !page.text && !manualTitle) {
+        throw bad('Isi halaman tidak bisa dibaca (mungkin diblokir atau butuh login). Isi judul dan ringkasan manual, lalu coba lagi.');
+      }
     }
 
     let title = manualTitle, summary = manualSummary;
@@ -215,20 +237,21 @@ module.exports = async (req, res, user, body) => {
       if (!title) title = (ai && ai.title) || clip(page.title, 120);
       if (!summary) summary = (ai && ai.summary) || clip(page.description || page.text, 450);
     }
-    if (!title) title = url.hostname.replace(/^www\./, '');
-    if (!summary) throw bad('Ringkasan tidak bisa dibuat. Isi ringkasan manual, lalu coba lagi.');
+    if (!title) title = url ? url.hostname.replace(/^www\./, '') : 'Foto baru';
+    if (!summary && url) throw bad('Ringkasan tidak bisa dibuat. Isi ringkasan manual, lalu coba lagi.');
 
     const now = Date.now();
     const id = 'KN-' + now.toString(36).toUpperCase() + S.crypto.randomBytes(2).toString('hex').toUpperCase();
     const item = {
-      id, url: url.href, title, summary,
+      id, type: url ? 'berita' : 'foto', url: url ? url.href : '', title, summary,
+      image: image || '',
       excerpt: page ? clip(page.text, 1200) : '',
-      source: url.hostname.replace(/^www\./, ''),
+      source: url ? url.hostname.replace(/^www\./, '') : 'Foto',
       addedAt: now, expiresAt: now + KN_MS, addedBy: me, deleted: false
     };
     await S.col('sn_knowledge').doc(id).set(item);
     const purged = await purgeExpired();
-    const sent = await notifyPremium(me, title);
+    const sent = await notifyPremium(me, title, !url);
     return res.status(200).json({ ok: true, item, sent, purged });
   } catch (e) {
     if (e && e.status) return res.status(e.status).json({ error: e.message });
@@ -236,4 +259,4 @@ module.exports = async (req, res, user, body) => {
     return res.status(500).json({ error: 'Server error' });
   }
 };
-module.exports._test = { privateIp, extract, decode, metaContent };
+module.exports._test = { privateIp, extract, decode, metaContent, checkImage };
