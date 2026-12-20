@@ -13086,6 +13086,12 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     }); });
     let cur = 0, busy = false;
     const el = overlay('', 'wide light'); el.lock = true; const box = el.firstChild;
+    // Jaga posisi scroll: saat draw() membangun ulang editor, gambar sempat berukuran 0 lalu dimuat satu per satu,
+    // sehingga scroll terpotong ke atas. Posisi dipulihkan tiap gambar selesai dimuat (berhenti jika pengguna scroll sendiri).
+    const hold = { top: 0, until: 0 };
+    box.addEventListener('load', () => { if (Date.now() < hold.until) box.scrollTop = hold.top; }, true);
+    box.addEventListener('error', () => { if (Date.now() < hold.until) box.scrollTop = hold.top; }, true);
+    ['wheel', 'touchstart', 'mousedown', 'keydown'].forEach((ev) => box.addEventListener(ev, () => { hold.until = 0; }, { passive: true }));
     const allImgs = (q) => (q.imgs || []).concat((q.oimgs || []).filter(Boolean));
     el.onclose = () => D.subtests.forEach((s) => s.questions.forEach((q) => allImgs(q).forEach((e) => { if (e._prev) URL.revokeObjectURL(e._prev); })));
     const oimgHtml = (q, i, k) => { const e = q.oimgs && q.oimgs[k];
@@ -13200,7 +13206,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
           '<button type="button" class="snx-btn" style="margin-top:14px" data-act="addq">+ Tambah soal</button>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><label class="snx-btn" style="cursor:pointer">Impor soal dari file TXT<input type="file" accept=".txt,text/plain" data-f="imptxt" style="display:none"></label><button type="button" class="snx-btn" data-act="tpltxt">Unduh contoh format</button></div>' +
           '<div class="snx-foot"><span style="font-size:12px;color:#475569">Total ' + totalQ() + ' soal</span><div style="display:flex;gap:8px"><button type="button" class="snx-btn" data-act="cancel">Batal</button><button type="button" class="snx-btn pri" id="snxSave" data-act="save">Simpan Soal</button></div></div>';
-        hydrate(box); box.scrollTop = keep; return;
+        hydrate(box); box.scrollTop = keep; hold.top = keep; hold.until = Date.now() + 3000; return;
       }
       const gs = []; D.subtests.forEach((x, idx) => { let g = gs.find((y) => y.n === x.group); if (!g) { g = { n: x.group, l: [] }; gs.push(g); } g.l.push([x, idx]); });
       box.innerHTML = '<div class="snx-top"><h3 style="font-weight:800;font-size:16px">' + (old ? 'Edit TryOut' : 'TryOut baru') + ' ' + esc(D.category) + ' ' + esc(D.jenjang) + '</h3><button type="button" class="snx-btn" data-act="cancel">Tutup</button></div>' +
@@ -13221,7 +13227,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         '<button type="button" class="snx-btn" style="margin-top:14px" data-act="addq">+ Tambah soal ke ' + esc(s.name) + '</button>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><label class="snx-btn" style="cursor:pointer">Impor soal dari file TXT<input type="file" accept=".txt,text/plain" data-f="imptxt" style="display:none"></label><button type="button" class="snx-btn" data-act="tpltxt">Unduh contoh format</button></div>' +
         '<div class="snx-foot"><span style="font-size:12px;color:#475569">Total ' + totalQ() + ' soal</span><div style="display:flex;gap:8px"><button type="button" class="snx-btn" data-act="cancel">Batal</button><button type="button" class="snx-btn pri" id="snxSave" data-act="save">Simpan TryOut</button></div></div>';
-      hydrate(box); box.scrollTop = keep;
+      hydrate(box); box.scrollTop = keep; hold.top = keep; hold.until = Date.now() + 3000;
     }
 
     box.addEventListener('input', (e) => {
@@ -13243,7 +13249,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       } else if (f === 'category') {
         if (totalQ()) { showToast('Kategori tidak bisa diganti setelah ada soal.'); t.value = D.category; return; }
         D.category = t.value; D.subtests = template(D.category, D.jenjang); cur = 0; draw();
-      } else if (f === 'cur') { cur = +t.value; draw(); box.scrollTop = 0; }
+      } else if (f === 'cur') { cur = +t.value; draw(); hold.until = 0; box.scrollTop = 0; }
       else if (f === 'imptxt') {
         const file = t.files[0]; t.value = ''; if (!file) return;
         if (file.size > 400000) { showToast('File terlalu besar (maksimal 400 KB).'); return; }
@@ -13257,7 +13263,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         if (!confirm(msg)) return;
         r.qs.forEach((o) => S0().questions.push(o));
         draw(); showToast(r.qs.length + ' soal diimpor. Periksa lagi, tambahkan gambar bila perlu, lalu simpan.');
-        const cs = box.querySelectorAll('.snx-q'); if (cs.length) cs[cs.length - r.qs.length].scrollIntoView({ block: 'start' });
+        const cs = box.querySelectorAll('.snx-q'); if (cs.length) { hold.until = 0; cs[cs.length - r.qs.length].scrollIntoView({ block: 'start' }); }
       }
       else if (f === 'sname') { draw(); }
       else if (f === 'qt') {
@@ -13305,7 +13311,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       else if (a === 'all' || a === 'alc' || a === 'alr' || a === 'alj') fmtApply(i, a);
       else if (a === 'rmoimg') { const q = s.questions[i], k = +b.dataset.k, e0 = q.oimgs[k]; if (e0 && e0._prev) URL.revokeObjectURL(e0._prev); q.oimgs[k] = null; draw(); }
       else if (a === 'tpltxt') { const bl = new Blob([TXT_TEMPLATE], { type: 'text/plain;charset=utf-8' }); const u = URL.createObjectURL(bl); const el0 = document.createElement('a'); el0.href = u; el0.download = 'contoh-format-soal.txt'; document.body.appendChild(el0); el0.click(); el0.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
-      else if (a === 'addq') { s.questions.push(blankQ()); draw(); const cs = box.querySelectorAll('.snx-q'); if (cs.length) cs[cs.length - 1].scrollIntoView({ block: 'center' }); }
+      else if (a === 'addq') { s.questions.push(blankQ()); draw(); const cs = box.querySelectorAll('.snx-q'); if (cs.length) { hold.until = 0; cs[cs.length - 1].scrollIntoView({ block: 'center' }); } }
       else if (a === 'delq') { if (confirm('Hapus soal ini?')) { const q = s.questions[i]; allImgs(q).forEach((e0) => { if (e0._prev) URL.revokeObjectURL(e0._prev); }); s.questions.splice(i, 1); draw(); } }
       else if (a === 'fmto') fmtOpt(i, +b.dataset.k, b.dataset.m);
       else if (a === 'addopt') { const q = s.questions[i]; if (q.opts.length < (q.t === 'kat' ? 8 : 5)) { q.opts.push(''); q.oimgs.push(null); if (q.t === 'kat') q.vals.push(-1); draw(); } }
