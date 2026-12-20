@@ -14033,6 +14033,18 @@ body.sn-on-premium #liveCsMessageInput{background:#0a1a12!important;color:#f1ead
 body.sn-on-premium #liveCsTicketPill,body.sn-on-premium #liveCsWaEscalateLink{color:#e9cf86!important}
 body.sn-on-premium footer.navy-footer{background:#050f0a!important;border-color:rgba(201,162,75,.2)!important}
 body.sn-on-premium footer.navy-footer *{border-color:rgba(201,162,75,.2)!important}
+/* Mobile: halaman Premium tanpa area putih di bawah (footer & Legal/Kebijakan tetap tampil) */
+@media (max-width:640px){
+  html:has(body.sn-on-premium){background:#07140f!important}
+  body.sn-on-premium #appViewportFrame{background-color:#07140f!important;border-color:#07140f!important}
+  body.sn-on-premium #pageViewPremium{min-height:0}
+  /* Tab Premium (Bank Soal, TryOut, Video, Knowledge) dipindah ke bawah menggantikan bar Market/Profil */
+  body.sn-on-premium:has(#pageViewPremium .snp-tabs) #mobileBottomNavBar{display:none!important}
+  body.sn-on-premium #pageViewPremium .snp-tabs{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(100vw,412px);z-index:41;margin:0;gap:2px;border-radius:0;border-width:1px 0 0;border-color:rgba(201,162,75,.25);background:#07140f;padding:6px 4px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px -12px rgba(0,0,0,.6);overflow-x:auto}
+  body.sn-on-premium #pageViewPremium .snp-tab{flex:1 1 0;min-width:0;position:relative;flex-direction:column;gap:3px;padding:7px 2px;font-size:10px;line-height:1.15;white-space:normal;text-align:center;border-radius:12px}
+  body.sn-on-premium #pageViewPremium .snp-tab i{width:18px;height:18px}
+  body.sn-on-premium #pageViewPremium .snp-tab .kn-dot{position:absolute;top:2px;left:calc(50% + 6px);min-width:16px;height:16px;padding:0 4px;font-size:9px;line-height:16px}
+}
 </style>
 <script>
 (function(){
