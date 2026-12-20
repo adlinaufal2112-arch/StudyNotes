@@ -12254,7 +12254,10 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   // Rumus: $...$ (dalam baris) atau $$...$$ (di tengah). Contoh: $\dfrac{a}{b}$
   const texHtml = (src, display) => {
     if (!window.katex) return null;
-    const tex = src.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&');
+    let tex = src.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&');
+    // Perbaikan: KaTeX error ("group of unknown type: internal") jika ^ / _ langsung setelah spasi matematika,
+    // mis. 100\,^\circ\text{C}. Sisipkan basis kosong {} agar tetap ter-render sebagai 100 °C.
+    tex = tex.replace(/(\\[,;:!>]|\\ |\\quad|\\qquad|~)\s*([\^_])/g, '$1{}$2');
     return window.katex.renderToString(tex, { displayMode: display, throwOnError: false, output: 'htmlAndMathml' });
   };
   const fmtTxt = (h) => {
