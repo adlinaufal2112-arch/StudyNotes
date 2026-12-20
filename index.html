@@ -1758,7 +1758,7 @@
   <!-- BUILT-IN STUDY READER & PERSONAL ANNOTATIONS MODAL                    -->
   <!-- ===================================================================== -->
   <div id="studyReaderModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-900/65 backdrop-blur-xs" role="dialog" aria-modal="true" aria-labelledby="readerModalTitle">
-    <div class="bg-white border border-brand-border rounded-3xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+    <div class="bg-white border border-brand-border rounded-3xl max-w-6xl w-full h-[92vh] sm:h-[90vh] flex flex-col overflow-hidden shadow-2xl">
       <!-- Reader Header -->
       <div class="px-5 sm:px-6 py-4 border-b border-brand-border bg-brand-bg flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -1779,7 +1779,7 @@
       </div>
 
       <!-- Reader Body -->
-      <div id="studyReaderBody" class="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5"></div>
+      <div id="studyReaderBody" class="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden p-3 sm:p-5"></div>
 
       <!-- Reader Footer Actions -->
       <div class="px-5 sm:px-6 py-3.5 border-t border-brand-border bg-brand-bg flex flex-wrap items-center justify-between gap-2.5">
@@ -8618,16 +8618,21 @@
       document.getElementById('readerSubjectMeta').textContent = `${item.subject} • ${item.pages || 20} Halaman`;
       document.getElementById('readerModalTitle').textContent = item.title;
 
+      const uRec = getActiveUserRecord();
+      const noteVal = String((uRec && uRec.studyProgress && uRec.studyProgress[item.id] && uRec.studyProgress[item.id].personalNote) || '');
       document.getElementById('studyReaderBody').innerHTML = `
-        <div class="grid-paper rounded-2xl border border-brand-border p-4 space-y-2">
-          <h4 class="font-display font-extrabold text-xs uppercase text-brand-green">Ringkasan Materi</h4>
-          <p class="text-xs text-slate-700 leading-relaxed">${escapeHtml(item.summary)}</p>
-        </div>
-        <div class="space-y-2">
-          <h4 class="font-display font-extrabold text-xs uppercase text-brand-ink">Poin Pembelajaran Utama</h4>
-          <ul class="space-y-1.5 text-xs text-slate-700">
-            ${(item.preview || []).map((b) => `<li class="flex items-start gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-brand-green shrink-0 mt-0.5"></i><span>${escapeHtml(b)}</span></li>`).join('')}
-          </ul>
+        <div class="flex flex-col lg:flex-row gap-3 lg:h-full">
+          <div id="readerPdfPane" class="relative rounded-2xl border border-brand-border bg-slate-100 overflow-y-auto overflow-x-hidden h-[62vh] lg:h-full lg:flex-1 min-w-0 p-2 space-y-2 select-none" oncontextmenu="return false">
+            <p id="readerPdfStatus" class="text-xs text-slate-500 text-center py-10">Memuat PDF...</p>
+          </div>
+          <aside class="grid-paper rounded-2xl border border-brand-border p-3 flex flex-col gap-2 lg:w-80 shrink-0 lg:h-full">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="font-display font-extrabold text-xs uppercase text-brand-green">Catatanku</h4>
+              <span id="readerNoteStatus" class="text-[11px] font-semibold text-slate-400"></span>
+            </div>
+            <textarea id="readerNoteInput" maxlength="5000" placeholder="Tulis catatanmu di sini..." class="flex-1 min-h-[200px] w-full resize-none rounded-xl border border-brand-border bg-white/80 p-3 text-base sm:text-sm leading-relaxed text-brand-ink outline-none focus:border-brand-green" oninput="onReaderNoteInput(this.value)">${escapeHtml(noteVal)}</textarea>
+            <p class="text-[10px] text-slate-400">Catatan tersimpan otomatis.</p>
+          </aside>
         </div>
       `;
 
@@ -8653,9 +8658,96 @@
         modal.classList.add('flex');
       }
       if (window.lucide) lucide.createIcons();
+      renderReaderPdf(item);
+    }
+
+    // ===== Ruang Baca: PDF langsung tampil + catatan pribadi =====
+    let __readerNoteTimer = null, __readerToken = 0, __readerDoc = null;
+    function loadPdfJs() {
+      if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+      if (window.__pdfjsLoading) return window.__pdfjsLoading;
+      window.__pdfjsLoading = new Promise((resolve, reject) => {
+        const sc = document.createElement('script');
+        sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+        sc.onload = () => {
+          try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; resolve(window.pdfjsLib); }
+          catch (e) { window.__pdfjsLoading = null; reject(e); }
+        };
+        sc.onerror = () => { window.__pdfjsLoading = null; reject(new Error('pdfjs')); };
+        document.head.appendChild(sc);
+      });
+      return window.__pdfjsLoading;
+    }
+    async function renderReaderPdf(item) {
+      const token = ++__readerToken;
+      const pane = document.getElementById('readerPdfPane');
+      if (!pane) return;
+      const fail = (msg) => { if (token === __readerToken && pane.isConnected) pane.innerHTML = '<p class="text-xs text-slate-500 text-center py-10 px-4">' + msg + '</p>'; };
+      try {
+        let bytes = await getProductPdfBytes(item);
+        if (token !== __readerToken) return;
+        if (!bytes) return fail('PDF untuk modul ini belum tersedia. Hubungi seller lewat tombol Tanya Seller.');
+        // Watermark akun (sama seperti PDF unduhan)
+        try {
+          if (window.PDFLib) {
+            const { PDFDocument, StandardFonts, rgb, degrees } = window.PDFLib;
+            const actor = getCurrentActorInfo();
+            const wm = ('StudyNotes Licensed \u2022 ' + actor.name + ' (' + actor.email + ')').replace(/[^\x20-\x7E\u2022]/g, '?');
+            const d = await PDFDocument.load(bytes, { ignoreEncryption: true });
+            const f = await d.embedFont(StandardFonts.HelveticaBold);
+            d.getPages().forEach((pg) => {
+              const { width, height } = pg.getSize();
+              pg.drawText(wm, { x: width * 0.12, y: height * 0.3, size: Math.max(10, Math.min(18, width / 36)), font: f, color: rgb(0.6, 0.65, 0.7), opacity: 0.28, rotate: degrees(32) });
+            });
+            bytes = await d.save();
+          }
+        } catch (e) { /* tetap tampilkan PDF asli bila watermark gagal */ }
+        const pdfjs = await loadPdfJs();
+        if (token !== __readerToken) return;
+        if (__readerDoc) { try { __readerDoc.destroy(); } catch (e) {} __readerDoc = null; }
+        const doc = await pdfjs.getDocument({ data: bytes }).promise;
+        if (token !== __readerToken) { try { doc.destroy(); } catch (e) {} return; }
+        __readerDoc = doc;
+        pane.innerHTML = '';
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cssW = Math.max(240, pane.clientWidth - 16);
+        for (let n = 1; n <= doc.numPages; n++) {
+          const page = await doc.getPage(n);
+          if (token !== __readerToken) return;
+          const base = page.getViewport({ scale: 1 });
+          const vp = page.getViewport({ scale: (cssW / base.width) * dpr });
+          const cv = document.createElement('canvas');
+          cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+          cv.style.width = cssW + 'px'; cv.style.height = Math.floor(vp.height / dpr) + 'px';
+          cv.className = 'block mx-auto rounded-lg bg-white shadow-sm';
+          pane.appendChild(cv);
+          await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+        }
+      } catch (e) {
+        fail('PDF gagal dimuat. Tutup lalu buka lagi, atau gunakan tombol Unduh PDF.');
+      }
+    }
+    function onReaderNoteInput(val) {
+      const st = document.getElementById('readerNoteStatus'); if (st) st.textContent = 'Menyimpan...';
+      clearTimeout(__readerNoteTimer);
+      __readerNoteTimer = setTimeout(() => saveReaderNote(val), 600);
+    }
+    function saveReaderNote(val) {
+      clearTimeout(__readerNoteTimer); __readerNoteTimer = null;
+      const id = state.activeReaderProductId, u = getActiveUserRecord();
+      if (!id || !u) return;
+      if (!u.studyProgress) u.studyProgress = {};
+      const prog = u.studyProgress[id] || (u.studyProgress[id] = { progress: 0, completed: false, favorite: false, personalNote: '' });
+      const ta = document.getElementById('readerNoteInput');
+      const text = typeof val === 'string' ? val : String(ta ? ta.value : '');
+      if (prog.personalNote !== text) { prog.personalNote = text; persistStore(); }
+      const st = document.getElementById('readerNoteStatus'); if (st) st.textContent = 'Tersimpan \u2713';
     }
 
     function closeStudyReaderModal() {
+      if (__readerNoteTimer) { const ta = document.getElementById('readerNoteInput'); saveReaderNote(ta ? ta.value : undefined); }
+      __readerToken++;
+      if (__readerDoc) { try { __readerDoc.destroy(); } catch (e) {} __readerDoc = null; }
       const modal = document.getElementById('studyReaderModal');
       if (modal) {
         modal.classList.add('hidden');
