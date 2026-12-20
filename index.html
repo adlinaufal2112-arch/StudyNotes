@@ -11893,6 +11893,11 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 .snp-nav button.done{background:rgba(201,162,75,.25)}.snp-nav button.cur{border-color:#e9cf86;outline:2px solid #e9cf86}
 .snp-bar{height:6px;border-radius:9px;background:rgba(255,255,255,.1);overflow:hidden}.snp-bar>i{display:block;height:100%;background:linear-gradient(90deg,#c9a24b,#f6e4a6)}
 .snp-video{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000;margin-top:12px}.snp-video iframe,.snp-video video{position:absolute;inset:0;width:100%;height:100%;border:0}
+.snp-wm{position:absolute;z-index:3;pointer-events:none;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border-radius:6px;font:700 11px Inter,sans-serif;color:rgba(255,255,255,.55);background:rgba(0,0,0,.18);text-shadow:0 1px 2px rgba(0,0,0,.7);transition:left 1.2s ease,top 1.2s ease;user-select:none;-webkit-user-select:none}
+.snp-shield{position:absolute;inset:0;z-index:4;display:none;align-items:center;justify-content:center;text-align:center;padding:16px;background:#000;color:#e9cf86;font:700 13px/1.5 Inter,sans-serif;cursor:pointer}
+.snp-video.shielded .snp-shield{display:flex}
+.snp-fs{position:absolute;top:8px;right:8px;z-index:5;width:34px;height:34px;border:0;border-radius:10px;background:rgba(0,0,0,.55);color:#fff;font-size:18px;cursor:pointer}
+.snp-video:fullscreen,.snp-video:-webkit-full-screen{border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
 .snp-f{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:#475569;margin-top:10px}
 .snp-f input,.snp-f select,.snp-f textarea{border:1px solid #cbd5e1;border-radius:12px;padding:9px 12px;font-size:16px;background:#fff;color:#0f172a;font-weight:400}
 .snp-qin{margin:10px 0}
@@ -12680,6 +12685,60 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     } catch (e) { box.innerHTML = top + '<p style="font-size:13px;margin-top:10px;color:#be123c">' + esc(e.message || 'Gagal memuat hasil.') + '</p>'; bindC(); }
   }
 
+  /* ---------- Pengaman video: watermark akun bergerak, jeda saat layar ditinggalkan / tombol screenshot ---------- */
+  // Catatan: browser tidak bisa memblokir rekam layar/screenshot secara total. Ini penghalang + pelacak kebocoran.
+  function guardVideo(root) {
+    const wrap = root && root.querySelector('.snp-video'); if (!wrap || wrap.dataset.guard) return;
+    wrap.dataset.guard = '1';
+    const v = wrap.querySelector('video');
+    const u = me() || {};
+    const tag = String(u.email || u.name || 'StudyNotes Premium');
+    const wm = document.createElement('div'); wm.className = 'snp-wm'; wm.setAttribute('aria-hidden', 'true');
+    wm.textContent = tag + ' \u2022 ' + new Date().toLocaleDateString('id-ID');
+    const shield = document.createElement('div'); shield.className = 'snp-shield';
+    shield.textContent = 'Video disembunyikan demi keamanan konten. Ketuk untuk melanjutkan.';
+    wrap.appendChild(wm); wrap.appendChild(shield);
+    const move = () => { wm.style.left = (3 + Math.random() * 45) + '%'; wm.style.top = (6 + Math.random() * 80) + '%'; };
+    move();
+    let hideTimer = null;
+    const hide = (autoMs) => { if (v && !v.paused) v.pause(); wrap.classList.add('shielded'); clearTimeout(hideTimer); if (autoMs) hideTimer = setTimeout(show, autoMs); };
+    const show = () => { clearTimeout(hideTimer); wrap.classList.remove('shielded'); };
+    const tm = setInterval(() => { if (!wrap.isConnected) { clearInterval(tm); off(); return; } move(); }, 4000);
+    const onVis = () => { if (document.visibilityState === 'hidden') hide(); };
+    const onBlur = () => { if (v) hide(); };           // iframe YouTube mengambil fokus saat diklik, jadi hanya untuk <video>
+    const onFocus = () => { if (v) show(); };
+    const onKey = (e) => {
+      const k = String(e.key || '');
+      if (k === 'PrintScreen' || (e.metaKey && e.shiftKey && /^[345]$/.test(k)) || (e.ctrlKey && e.shiftKey && /^s$/i.test(k)) || (e.metaKey && e.shiftKey && /^s$/i.test(k))) {
+        hide(2500);
+        try { navigator.clipboard && navigator.clipboard.writeText(' '); } catch (er) {}
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('blur', onBlur); window.addEventListener('focus', onFocus);
+    window.addEventListener('keydown', onKey, true); window.addEventListener('keyup', onKey, true);
+    function off() {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('blur', onBlur); window.removeEventListener('focus', onFocus);
+      window.removeEventListener('keydown', onKey, true); window.removeEventListener('keyup', onKey, true);
+    }
+    shield.addEventListener('click', show);
+    wrap.addEventListener('contextmenu', (e) => e.preventDefault());
+    wrap.addEventListener('dragstart', (e) => e.preventDefault());
+    if (v) {
+      v.disablePictureInPicture = true; v.disableRemotePlayback = true;
+      // Layar penuh hanya lewat pembungkus (agar watermark ikut tampil). iPhone: tutup layar penuh bawaan.
+      v.addEventListener('webkitbeginfullscreen', () => { try { v.webkitExitFullscreen(); } catch (er) {} });
+      const rq = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
+      if (rq) {
+        const fs = document.createElement('button'); fs.type = 'button'; fs.className = 'snp-fs'; fs.setAttribute('aria-label', 'Layar penuh'); fs.textContent = '\u26F6';
+        fs.onclick = () => { if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } else { rq.call(wrap); } };
+        wrap.appendChild(fs);
+      }
+    }
+    const prevClose = root.onclose; root.onclose = () => { off(); clearInterval(tm); if (prevClose) prevClose(); };
+  }
+
   function embed(url) {
     try {
       const u = new URL(url); if (!/^https?:$/.test(u.protocol)) return '';
@@ -12687,7 +12746,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       if (h === 'youtu.be') id = u.pathname.slice(1);
       else if (h.endsWith('youtube.com')) id = u.searchParams.get('v') || ((u.pathname.match(/\/(embed|shorts)\/([\w-]+)/) || [])[2] || '');
       if (id && /^[\w-]{6,20}$/.test(id)) return '<iframe src="https://www.youtube-nocookie.com/embed/' + id + '?rel=0" allowfullscreen allow="accelerometer;encrypted-media;picture-in-picture" title="Video"></iframe>';
-      if (/\.(mp4|webm)$/i.test(u.pathname)) return '<video controls controlsList="nodownload" src="' + esc(u.href) + '"></video>';
+      if (/\.(mp4|webm)$/i.test(u.pathname)) return '<video controls controlsList="nodownload nofullscreen noremoteplayback" disablepictureinpicture disableremoteplayback playsinline src="' + esc(u.href) + '"></video>';
     } catch (e) {}
     return '';
   }
@@ -12709,10 +12768,11 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (!it.file) {
       const url = safeUrl(it.url); const e = url ? embed(url) : '';
       hostEl.outerHTML = e ? '<div class="snp-video">' + e + '</div>' : (url ? '<a class="snp-btn" style="margin-top:12px;text-decoration:none" target="_blank" rel="noopener noreferrer" href="' + esc(url) + '">Buka</a>' : '<p class="snp-sub" style="margin-top:12px">Berkas belum diunggah admin.</p>');
+      if (e) guardVideo(el);
       return;
     }
     fileUrl(it.file).then((u) => {
-      if (it.type === 'video') hostEl.outerHTML = '<div class="snp-video"><video controls controlsList="nodownload" playsinline preload="metadata" src="' + esc(u) + '"></video></div>';
+      if (it.type === 'video') { hostEl.outerHTML = '<div class="snp-video"><video controls controlsList="nodownload nofullscreen noremoteplayback" disablepictureinpicture disableremoteplayback playsinline preload="metadata" src="' + esc(u) + '"></video></div>'; guardVideo(el); }
       else hostEl.outerHTML = '<iframe class="snp-pdf" src="' + esc(u) + '" title="' + esc(it.title) + '"></iframe>' +
         '<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><a class="snp-btn" style="text-decoration:none" target="_blank" rel="noopener noreferrer" href="' + esc(u) + '">Buka di tab baru</a><span class="snp-sub">' + esc(it.file.name || '') + ', ' + fmtSize(it.file.size) + '. Jika PDF tidak tampil di HP, pakai tombol ini.</span></div>';
     }).catch((e) => { hostEl.textContent = 'Berkas tidak bisa dimuat. ' + ((e && e.code === 'storage/unauthorized') ? 'Akses Premium belum aktif di Storage.' : 'Cek koneksi lalu coba lagi.'); });
