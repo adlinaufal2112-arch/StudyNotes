@@ -991,6 +991,32 @@
       #productsGrid>article{padding:16px}
     }
   </style>
+  <style id="snDarkCatchAll">
+    /* Night mode: tangkap elemen putih/terang yang belum punya aturan gelap (hero, katalog, chat, tombol, dll.) */
+    html.dark .bg-white,
+    html.dark .bg-white\/95, html.dark .bg-white\/90, html.dark .bg-white\/80, html.dark .bg-white\/70 { background-color: #111827; color: #F1F5F9; }
+    html.dark .bg-brand-bg\/50, html.dark .bg-brand-bg\/70, html.dark .bg-brand-bg\/80, html.dark .bg-brand-bg\/90 { background-color: #0B1120; }
+    html.dark .bg-slate-50 { background-color: #0F172A; }
+    html.dark .bg-slate-100 { background-color: #1E293B; }
+    html.dark .bg-slate-200, html.dark .bg-slate-200\/80 { background-color: #334155; }
+    html.dark .bg-rose-100 { background-color: rgba(225, 29, 72, 0.22); color: #FDA4AF; }
+    html.dark .bg-sky-50 { background-color: rgba(14, 165, 233, 0.14); border-color: rgba(125, 211, 252, 0.28); }
+    html.dark .border-white { border-color: #334155; }
+    html.dark .border-slate-200 { border-color: #334155; }
+    html.dark .border-emerald-200, html.dark .border-emerald-200\/70, html.dark .border-emerald-200\/80 { border-color: rgba(52, 211, 153, 0.3); }
+    html.dark .border-amber-200, html.dark .border-amber-200\/70, html.dark .border-amber-200\/80 { border-color: rgba(250, 204, 21, 0.3); }
+    html.dark .border-rose-200 { border-color: rgba(251, 113, 133, 0.35); }
+    html.dark .text-slate-800, html.dark .text-slate-900 { color: #F1F5F9; }
+    html.dark .text-emerald-700, html.dark .text-emerald-800 { color: #6EE7B7; }
+    html.dark .text-amber-600, html.dark .text-amber-700, html.dark .text-amber-800 { color: #FCD34D; }
+    html.dark .text-rose-600, html.dark .text-rose-700 { color: #FDA4AF; }
+    html.dark .text-sky-700, html.dark .text-blue-700 { color: #7DD3FC; }
+    html.dark .hover\:bg-white:hover, html.dark .hover\:bg-white\/70:hover { background-color: #1E293B; color: #F8FAFC; }
+    html.dark .hover\:bg-emerald-50:hover, html.dark .hover\:bg-emerald-100:hover { background-color: rgba(21, 128, 61, 0.24); }
+    html.dark .hover\:bg-slate-50:hover, html.dark .hover\:bg-slate-100:hover { background-color: #1E293B; }
+    /* Tetap putih: kode QR & halaman PDF */
+    html.dark #qrisSvgContainer, html.dark canvas.bg-white { background-color: #fff; }
+  </style>
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-brand-yellowSoft selection:text-brand-brown">
   <!-- Mode Maintenance: tampil otomatis saat kuota Firestore habis -->
@@ -1294,19 +1320,19 @@
           <div class="lg:col-span-5">
             <div class="grid-paper hero-preview-float rounded-3xl border border-brand-border/90 p-5 sm:p-6 shadow-lg shadow-slate-900/5 ring-1 ring-white/80 space-y-4">
               <div class="flex items-center justify-between">
-                <span class="px-3 py-1 rounded-full bg-emerald-100/90 text-brand-green font-display font-extrabold text-[11px]">Contoh Tampilan Modul</span>
-                <span class="text-xs font-display font-bold text-amber-600 flex items-center gap-1 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200/70">
+                <span id="heroModTag" class="px-3 py-1 rounded-full bg-emerald-100/90 text-brand-green font-display font-extrabold text-[11px]">Contoh Tampilan Modul</span>
+                <span id="heroModIlus" class="text-xs font-display font-bold text-amber-600 flex items-center gap-1 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200/70">
                   <i data-lucide="info" class="w-3.5 h-3.5"></i>
                   Ilustrasi
                 </span>
               </div>
 
               <div>
-                <h2 class="font-display font-extrabold text-lg text-brand-ink">Ringkasan Super Lengkap Biologi: Metabolisme &amp; Genetika</h2>
-                <p class="text-xs text-slate-500 mt-1">Contoh tampilan kartu modul di StudyNotes • ilustrasi, bukan produk nyata</p>
+                <h2 id="heroModTitle" class="font-display font-extrabold text-lg text-brand-ink">Ringkasan Super Lengkap Biologi: Metabolisme &amp; Genetika</h2>
+                <p id="heroModSub" class="text-xs text-slate-500 mt-1">Contoh tampilan kartu modul di StudyNotes • ilustrasi, bukan produk nyata</p>
               </div>
 
-              <ul class="space-y-2 text-xs text-slate-700 bg-white/95 p-4 rounded-2xl border border-brand-border/80 shadow-2xs">
+              <ul id="heroModList" class="space-y-2 text-xs text-slate-700 bg-white/95 p-4 rounded-2xl border border-brand-border/80 shadow-2xs">
                 <li class="flex items-center gap-2">
                   <i data-lucide="check-circle-2" class="w-4 h-4 text-brand-green shrink-0"></i>
                   <span>Peta konsep enzim, katabolisme &amp; anabolisme mudah dihafal</span>
@@ -5602,11 +5628,32 @@
       if (shouldPersist) persistStore();
     };
 
+    // Kartu hero menampilkan modul asli dengan harga termurah (bukan contoh ilustrasi)
+    function renderHeroModule(item) {
+      if (!item) return;
+      const $h = (id) => document.getElementById(id);
+      const tag = $h('heroModTag'), ilus = $h('heroModIlus'), title = $h('heroModTitle'), sub = $h('heroModSub'), list = $h('heroModList');
+      if (tag) tag.textContent = 'Modul Termurah';
+      if (ilus) ilus.classList.add('hidden');
+      if (title) title.textContent = item.title || 'Modul StudyNotes';
+      if (sub) sub.textContent = [item.level, item.subject, (item.pages || 20) + ' Halaman PDF'].filter(Boolean).join(' • ');
+      if (list) {
+        let pts = (Array.isArray(item.preview) ? item.preview : []).filter(Boolean).slice(0, 3);
+        if (!pts.length && item.summary) pts = [item.summary];
+        list.innerHTML = pts.map((b) => `<li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-brand-green shrink-0"></i><span>${escapeHtml(b)}</span></li>`).join('');
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
     function renderProducts() {
       const heroPriceEl = document.getElementById('heroMinPrice');
       if (heroPriceEl) {
-        const prices = (window.PRODUCTS || []).map((p) => Number(p.price) || 0).filter((n) => n > 0);
-        if (prices.length) heroPriceEl.textContent = formatRupiah(Math.min.apply(null, prices));
+        const priced = (window.PRODUCTS || []).filter((p) => Number(p.price) > 0);
+        if (priced.length) {
+          const cheapest = priced.reduce((m, p) => (Number(p.price) < Number(m.price) ? p : m), priced[0]);
+          heroPriceEl.textContent = formatRupiah(Number(cheapest.price));
+          renderHeroModule(cheapest);
+        }
       }
       const grid = document.getElementById('productsGrid');
       if (!grid) return;
