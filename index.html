@@ -13642,6 +13642,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     '.kn-adm{padding:1px 8px;border-radius:99px;background:#c9a24b;color:#2a1d02;font:800 10px "Plus Jakarta Sans",Inter,sans-serif}',
     '.kn-cmx{margin-left:auto;padding:4px;border:0;background:transparent;color:#8fa08b;cursor:pointer}.kn-cmx:hover{color:#fb7185}.kn-cmx svg{width:15px;height:15px}',
     '.kn-cmn{margin:4px 0;font-size:13px;color:#8fa08b}',
+    '.kn-cm-pend{opacity:.4;pointer-events:none;transition:opacity .15s}',
     '.kn-cmf{display:flex;gap:8px;align-items:flex-end;margin-top:10px}.kn-cmf textarea{flex:1;min-height:44px;resize:vertical;font-size:14px}.kn-cmf .snp-btn{padding:10px 16px}',
     '.kn-empty{padding:44px 20px;text-align:center;font-size:14px;line-height:1.6;color:#8fa08b}',
     '.kn-xtabs button:focus-visible,.kn-act:focus-visible,.kn-fab:focus-visible,.kn-lc:focus-visible{outline:2px solid #e9cf86;outline-offset:2px}',
@@ -13741,7 +13742,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const used = new Set(); let prev = null;
       l.forEach((n) => {
         const h = knPost(n); let el = old.get(n.id);
-        if (!el || el._h !== h) {
+        if ((!el || el._h !== h) && !(el && act && act.id === 'knCmIn' && el.contains(act))) {
           const tpl = document.createElement('template'); tpl.innerHTML = h;
           const fresh = tpl.content.firstElementChild; fresh._h = h;
           if (el) el.replaceWith(fresh); else f.insertBefore(fresh, prev ? prev.nextSibling : f.firstChild);
@@ -13763,13 +13764,13 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const id = n.id, c = kn.cm, list = c.list[id];
     const q = (v) => '\'' + esc(v) + '\'';
     const body = !list ? '<p class="kn-cmn">' + (c.loading === id ? 'Memuat komentar...' : esc(c.err || 'Komentar belum termuat.')) + '</p>'
-      : (list.length ? list.map((x) => '<div class="kn-cm"><div class="kn-cmh"><b>' + esc(x.name) + '</b>' + (x.admin ? '<span class="kn-adm">Admin</span>' : '') + '<time>' + esc(ago(x.at)) + '</time>' +
+      : (list.length ? list.map((x) => '<div class="kn-cm" data-cid="' + esc(x.id) + '"><div class="kn-cmh"><b>' + esc(x.name) + '</b>' + (x.admin ? '<span class="kn-adm">Admin</span>' : '') + '<time>' + esc(ago(x.at)) + '</time>' +
           (x.canDelete ? '<button type="button" class="kn-cmx" aria-label="Hapus komentar" onclick="SNPremium.knCmDel(' + q(id) + ',' + q(x.id) + ')"><i data-lucide="trash-2"></i></button>' : '') + '</div><p>' + esc(x.text) + '</p></div>').join('')
         : '<p class="kn-cmn">Belum ada komentar. Jadilah yang pertama.</p>');
-    return '<div class="kn-cms">' + body +
+    return '<div class="kn-cms"><div class="kn-cml">' + body + '</div>' +
       '<form class="kn-cmf" onsubmit="return SNPremium.knCmSend(event,' + q(id) + ')"><textarea id="knCmIn" class="snp-in" maxlength="500" rows="2" placeholder="Tulis komentar" aria-label="Tulis komentar" oninput="SNPremium.knCmDraft(' + q(id) + ',this.value)">' + esc(c.draft[id] || '') + '</textarea>' +
-      '<button type="submit" class="snp-btn"' + (c.busy ? ' disabled' : '') + '>Kirim</button></form>' +
-      (c.err && list ? '<p class="kn-cmn" style="color:#fb7185">' + esc(c.err) + '</p>' : '') + '</div>';
+      '<button type="submit" class="snp-btn" onmousedown="event.preventDefault()"' + (c.busy ? ' disabled' : '') + '>Kirim</button></form>' +
+      '<div class="kn-cme">' + (c.err && list ? '<p class="kn-cmn" style="color:#fb7185">' + esc(c.err) + '</p>' : '') + '</div></div>';
   }
   async function knLike(id) {
     const n = knFind(id), uid = myUid();
@@ -13794,37 +13795,64 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (pop && liked) { btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop'); }
     post._h = knPost(n);
   }
+  // Perbarui hanya blok komentar di tempat (tanpa mengganti seluruh postingan) supaya tidak kedip, loncat, atau menutup keyboard di HP.
+  function knPaintCm(id) {
+    const f = $('knFeed'), n = knFind(id); if (!f || !n) return knRenderNews();
+    const post = Array.from(f.children).find((el) => el.dataset && el.dataset.id === id);
+    const box = post && post.querySelector('.kn-cms');
+    if (!box || kn.cm.open !== id) return knRenderNews();
+    const tmp = document.createElement('div'); tmp.innerHTML = knCmHtml(n);
+    const nl = tmp.querySelector('.kn-cml'), ne = tmp.querySelector('.kn-cme'), ol = box.querySelector('.kn-cml'), oe = box.querySelector('.kn-cme');
+    if (!nl || !ne || !ol || !oe) return knRenderNews();
+    if (ol.innerHTML !== nl.innerHTML) ol.innerHTML = nl.innerHTML;
+    if (oe.innerHTML !== ne.innerHTML) oe.innerHTML = ne.innerHTML;
+    const sb = box.querySelector('.kn-cmf .snp-btn'); if (sb) sb.disabled = !!kn.cm.busy;
+    const ta = box.querySelector('#knCmIn'), dr = kn.cm.draft[id] || ''; if (ta && ta.value !== dr) ta.value = dr;
+    const cb = post.querySelector('button[aria-expanded]'), cc = Number(n.commentCount || 0), label = cc ? cc + ' komentar' : 'Komentar';
+    if (cb) { const last = cb.lastChild; if (last && last.nodeType === 3) last.nodeValue = label; else cb.appendChild(document.createTextNode(label)); }
+    post._h = knPost(n);
+    if (window.lucide) lucide.createIcons();
+  }
   async function knCmLoad(id) {
-    kn.cm.loading = id; kn.cm.err = ''; knRenderNews();
+    if (!kn.cm.list[id]) kn.cm.loading = id;
+    kn.cm.err = '';
     try { const r = await api({ knowledge: 'comments', id }); kn.cm.list[id] = r.comments || []; }
     catch (e) { kn.cm.err = e && e.message ? e.message : 'Gagal memuat komentar.'; }
-    kn.cm.loading = ''; knRenderNews();
+    kn.cm.loading = ''; knPaintCm(id);
   }
   function knCm(id) {
-    kn.cm.open = kn.cm.open === id ? '' : id; kn.cm.err = ''; knRenderNews();
-    if (kn.cm.open === id) { knCmLoad(id); const t = $('knCmIn'); if (t && window.innerWidth > 640) t.focus(); }
+    const opening = kn.cm.open !== id;
+    kn.cm.open = opening ? id : ''; kn.cm.err = '';
+    if (opening && !kn.cm.list[id]) kn.cm.loading = id;   // satu kali render saja: langsung tampil "Memuat komentar..."
+    knRenderNews();
+    if (opening) { knCmLoad(id); const t = $('knCmIn'); if (t && window.innerWidth > 640) t.focus(); }
   }
   const knCmDraft = (id, v) => { kn.cm.draft[id] = String(v || ''); };
   function knCmSend(ev, id) { if (ev) ev.preventDefault(); knCmPost(id); return false; }
   async function knCmPost(id) {
     if (kn.cm.busy) return;
     const text = String(kn.cm.draft[id] || '').trim(); if (!text) return;
-    kn.cm.busy = true; kn.cm.err = ''; knRenderNews();
+    kn.cm.busy = true; kn.cm.err = ''; knPaintCm(id);
     try {
       const r = await api({ knowledge: 'comment', id, text });
       kn.cm.list[id] = (kn.cm.list[id] || []).concat(r.comment); kn.cm.draft[id] = '';
       const n = knFind(id); if (n) n.commentCount = r.commentCount;
     } catch (e) { kn.cm.err = e && e.message ? e.message : 'Komentar gagal dikirim.'; }
-    kn.cm.busy = false; knRenderNews();
+    kn.cm.busy = false; knPaintCm(id);
   }
+  const knDelBusy = {};
   async function knCmDel(id, cid) {
+    if (knDelBusy[cid]) return;
     if (!confirm('Hapus komentar ini?')) return;
+    knDelBusy[cid] = true;
+    const row = Array.from(document.querySelectorAll('.kn-cm')).find((el) => el.dataset.cid === cid);
+    if (row) row.classList.add('kn-cm-pend');   // redup selama menunggu server, tombol tidak bisa ditekan dua kali
     try {
       await api({ knowledge: 'comment_delete', id, cid });
       kn.cm.list[id] = (kn.cm.list[id] || []).filter((x) => x.id !== cid);
       const n = knFind(id); if (n && Number(n.commentCount) > 0) n.commentCount = Number(n.commentCount) - 1;
-    } catch (e) { showToast(e && e.message ? e.message : 'Gagal menghapus komentar.'); }
-    knRenderNews();
+    } catch (e) { if (row) row.classList.remove('kn-cm-pend'); showToast(e && e.message ? e.message : 'Gagal menghapus komentar.'); }
+    delete knDelBusy[cid]; knPaintCm(id);
   }
   function knFilter(v) { kn.filter = KN_TABS.some((t) => t[0] === v) ? v : 'all'; knRenderNews(); }
 
