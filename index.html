@@ -1017,6 +1017,26 @@
     /* Tetap putih: kode QR & halaman PDF */
     html.dark #qrisSvgContainer, html.dark canvas.bg-white { background-color: #fff; }
   </style>
+  <style id="snWelcomeFit">
+    /* Welcome page: teks fitur lebih panjang, jadi kolom statistik dibuat lebih lebar dan boleh turun baris */
+    #welcomeScreen .wl-stats { max-width: 38rem; gap: 20px; }
+    #welcomeScreen .wl-stat { flex: 1 1 0; min-width: 0; }
+    #welcomeScreen .wl-stat b { font-size: 16px; line-height: 1.25; }
+    @media (max-width: 640px) {
+      #welcomeScreen .wl-stats { gap: 12px; }
+      #welcomeScreen .wl-stat b { font-size: 13px; white-space: normal; }
+      #welcomeScreen .wl-stat span { font-size: 11px; line-height: 1.35; display: block; }
+    }
+  </style>
+  <style id="snWelcomeFree">
+    #welcomeScreen .wl-free { margin: 22px 0 4px; padding: 14px 16px; max-width: 30rem; border: 1.5px dashed var(--wl-green); border-radius: 16px; background: rgba(21, 128, 61, .07); }
+    #welcomeScreen .wl-free-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--wl-green); color: #fff; font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 11px; letter-spacing: .02em; }
+    #welcomeScreen .wl-free-title { margin: 8px 0 8px; font-weight: 700; font-size: 14px; }
+    #welcomeScreen .wl-free-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    #welcomeScreen .wl-free-steps li { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+    #welcomeScreen .wl-free-steps li b { flex: 0 0 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--wl-green); color: #fff; font-size: 12px; }
+    #welcomeScreen .wl-free-steps a { color: var(--wl-green); font-weight: 800; text-decoration: underline; }
+  </style>
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-brand-yellowSoft selection:text-brand-brown">
   <!-- Mode Maintenance: tampil otomatis saat kuota Firestore habis -->
@@ -1074,9 +1094,18 @@
 
     <main class="wl-main">
       <div>
-        <span class="wl-eyebrow wl-rise wl-d1"><span class="wl-eyebrow-dot"></span>Catatan pelajaran digital SMP &amp; SMA</span>
-        <h1 id="welcomeTitle" class="wl-title wl-rise wl-d2">Belajar lebih rapi,<br>dari catatan <em>terbaik</em>.</h1>
-        <p class="wl-lead wl-rise wl-d3">Temukan ringkasan materi yang dikurasi, belajar bareng teman sekelas, dan jual catatanmu sendiri sebagai Kreator, semuanya di satu tempat.</p>
+        <span class="wl-eyebrow wl-rise wl-d1"><span class="wl-eyebrow-dot"></span>Marketplace catatan &amp; e-learning · SMP, SMA, TKA, UTBK</span>
+        <h1 id="welcomeTitle" class="wl-title wl-rise wl-d2">Marketplace catatan<br>&amp; e-learning untuk <em>belajar tuntas</em>.</h1>
+        <p class="wl-lead wl-rise wl-d3">StudyNotes adalah marketplace catatan dan platform e-learning. Beli ringkasan materi dari kreator, latihan lewat Try Out (TO) dan bank soal dengan pembahasan, belajar lewat video dan Knowledge, serta diskusi di Grup Belajar. Punya catatan bagus? Jual sebagai Kreator dan dapat komisi 60%.</p>
+
+        <div class="wl-free wl-rise wl-d3">
+          <span class="wl-free-badge"><i data-lucide="gift" class="w-3.5 h-3.5"></i>TryOut Gratis</span>
+          <p class="wl-free-title">Coba Try Out (TO) tanpa bayar, cukup 2 langkah:</p>
+          <ol class="wl-free-steps">
+            <li><b>1</b><span>Daftar akun StudyNotes (gratis)</span></li>
+            <li><b>2</b><span>Follow Instagram <a id="wlIgLink" href="#" target="_blank" rel="noopener">StudyNotes</a></span></li>
+          </ol>
+        </div>
 
         <div class="wl-actions wl-rise wl-d4">
           <button type="button" class="wl-btn wl-btn-primary" onclick="welcomeOpenAuth('register')">
@@ -1089,9 +1118,9 @@
         <button type="button" class="wl-guest wl-rise wl-d4" onclick="welcomeContinueAsGuest()">Lihat-lihat dulu tanpa akun</button>
 
         <div class="wl-stats wl-rise wl-d5">
-          <div class="wl-stat"><b>SMP &amp; SMA</b><span>Plus TKA &amp; UTBK</span></div>
-          <div class="wl-stat"><b>PDF</b><span>Ber-watermark aman</span></div>
-          <div class="wl-stat"><b>60%</b><span>Komisi Kreator</span></div>
+          <div class="wl-stat"><b>Market Catatan</b><span>Ringkasan PDF SMP, SMA, TKA &amp; UTBK</span></div>
+          <div class="wl-stat"><b>Try Out (TO)</b><span>Bank soal &amp; pembahasan</span></div>
+          <div class="wl-stat"><b>E-Learning</b><span>Video belajar &amp; Knowledge</span></div>
         </div>
       </div>
 
@@ -1103,9 +1132,9 @@
           <div class="wl-lines"><i style="width:92%"></i><i style="width:78%"></i><i style="width:60%"></i></div>
         </div>
         <div class="wl-note wl-note-2">
-          <span class="wl-tag wl-tag-green"><i data-lucide="layout-dashboard" class="w-3 h-3"></i>Study Dashboard</span>
-          <h4>Progres minggu ini</h4>
-          <div class="wl-note-foot"><span style="color:var(--wl-muted)">Biologi · Sel</span><b>72%</b></div>
+          <span class="wl-tag wl-tag-green"><i data-lucide="clipboard-check" class="w-3 h-3"></i>Try Out (TO)</span>
+          <h4>Simulasi TO UTBK</h4>
+          <div class="wl-note-foot"><span style="color:var(--wl-muted)">Soal + pembahasan</span><b>Contoh</b></div>
           <div class="wl-progress"><span></span></div>
         </div>
         <div class="wl-note wl-note-3">
@@ -1132,6 +1161,18 @@
     </footer>
   </div>
 </section>
+<script>
+  // Username Instagram resmi StudyNotes (isi tanpa @, contoh: 'studynotes.id'). Dipakai di welcome page & halaman TryOut Gratis.
+  // Kosong = tampil teks "Instagram StudyNotes" tanpa link.
+  window.SN_IG_OFFICIAL = '';
+  (function () {
+    var WL_IG_USERNAME = window.SN_IG_OFFICIAL;
+    var a = document.getElementById('wlIgLink');
+    if (!a) return;
+    if (WL_IG_USERNAME) { a.textContent = '@' + WL_IG_USERNAME; a.href = 'https://instagram.com/' + WL_IG_USERNAME; }
+    else { a.removeAttribute('href'); a.style.textDecoration = 'none'; }
+  })();
+</script>
 <script>
   // Sembunyikan langsung (tanpa kedip) jika sudah login atau memilih lihat-lihat sebagai tamu.
   (function () {
@@ -1243,6 +1284,11 @@
           <i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i>
           <span>Study Dashboard</span>
           <span id="shortcutCountDashboard" class="px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-700 text-[10px]">0</span>
+        </button>
+        <button type="button" data-shortcut="freeto" role="tab" aria-selected="false" onclick="navigateToPage('freeto', event)" class="section-shortcut-btn shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer text-slate-600 hover:bg-white hover:text-brand-green">
+          <i data-lucide="gift" class="w-3.5 h-3.5"></i>
+          <span>TryOut Gratis</span>
+          <span class="px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-700 text-[9px] font-extrabold">GRATIS</span>
         </button>
         <button type="button" id="chatTabBtn" onclick="openChatTab()" class="shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer text-slate-600 hover:bg-white hover:text-brand-green">
           <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
@@ -11935,7 +11981,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 #snpStrip button{border:0;border-radius:12px;padding:7px 14px;font:800 12px "Plus Jakarta Sans",Inter,sans-serif;cursor:pointer;background:linear-gradient(135deg,#f6e4a6,#c9a24b);color:#2a1d02}
 
 /* ---------- Premium Hub ---------- */
-#pageViewPremium{background:radial-gradient(1000px 500px at 85% -5%,rgba(201,162,75,.14),transparent 60%),#07140f;color:#e9e4d2;min-height:70vh}
+#pageViewPremium,#pageViewFreeTO{background:radial-gradient(1000px 500px at 85% -5%,rgba(201,162,75,.14),transparent 60%),#07140f;color:#e9e4d2;min-height:70vh}
 .snp-wrap{max-width:72rem;margin:0 auto;padding:22px 16px 56px}
 .snp-serif{font-family:"Instrument Serif",Georgia,serif;font-weight:400}
 .snp-hero{border-radius:28px;padding:34px 28px;border:1px solid rgba(201,162,75,.28);background:linear-gradient(150deg,#0e2a1d 0%,#0a1c14 60%,#07140f 100%)}
@@ -12163,6 +12209,10 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   host.className = 'app-page-view hidden flex-1 w-full';
   const profileView = $('pageViewProfile');
   profileView.parentNode.insertBefore(host, profileView.nextSibling);
+  const freeHost = document.createElement('div');
+  freeHost.id = 'pageViewFreeTO';
+  freeHost.className = 'app-page-view hidden flex-1 w-full';
+  host.parentNode.insertBefore(freeHost, host.nextSibling);
 
   const PAGES = ['pageViewMarket', 'pageViewUsulan', 'pageViewGrup', 'pageViewDashboard', 'pageViewProfile'];
   const _nav = window.navigateToPage;
@@ -12892,7 +12942,11 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 
   function openItem(id, fileOnly) {
     const it = items().find((x) => x.id === id); if (!it) return;
-    if (!isPrem(me())) { showToast('Fitur ini khusus akun Premium.'); return; }
+    if (!isPrem(me())) {
+      if (it.type === 'tryout' && it.free === true) {
+        if (!igOf(me())) { showToast('Isi username Instagram dulu untuk mengerjakan TryOut gratis.'); const e = $('snpIg'); if (e) { e.scrollIntoView({ behavior: 'smooth', block: 'center' }); e.focus(); } return; }
+      } else { showToast('Fitur ini khusus akun Premium.'); return; }
+    }
     if (it.type === 'tryout') return openTryout(it);
     if (it.type === 'soal' && (it.questions || []).length && !fileOnly) return runQuiz({ key: it.id, title: it.title, qs: it.questions, tryout: false, bank: it, onClose: () => renderGrid() });
     const el = overlay('', 'wide'); const box = el.firstChild;
@@ -13413,6 +13467,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         fld('Jenjang', '<select data-f="jenjang"' + (old ? ' disabled' : '') + '><option' + (D.jenjang === 'SMA' ? ' selected' : '') + '>SMA</option><option' + (D.jenjang === 'SMP' ? ' selected' : '') + '>SMP</option></select>') +
         fld('Kategori', '<select data-f="category"' + (old || D.jenjang === 'SMP' ? ' disabled' : '') + '><option' + (D.category === 'TKA' ? ' selected' : '') + '>TKA</option>' + (D.jenjang === 'SMP' ? '' : '<option' + (D.category === 'UTBK' ? ' selected' : '') + '>UTBK</option>') + '</select>') + '</div>' +
         fld('Deskripsi (opsional)', '<input data-f="desc" value="' + esc(D.desc || '') + '">') +
+        '<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;font-weight:700;margin:6px 0 10px;cursor:pointer"><input type="checkbox" data-f="free" style="margin-top:3px"' + (D.free ? ' checked' : '') + '><span>TryOut Gratis <small style="display:block;font-weight:500;color:#64748b">Akun biasa (non-Premium) bisa mengerjakan TryOut ini setelah mengisi username Instagram di tab TryOut Gratis.</small></span></label>' +
         fld('Kunci TryOut: dibuka pada (waktu WIB). Kosongkan bila langsung terbuka.', '<input data-f="openAt" type="datetime-local" value="' + esc(toInput(D.openAt)) + '">') +
         '<p style="font-size:11px;color:#64748b;margin:-2px 0 8px">Sebelum waktu ini TryOut terkunci dan tidak bisa dikerjakan. Terbuka otomatis saat waktunya tiba, jadi kamu bisa menyiapkan banyak TryOut sekaligus.</p>' +
         fld('Tenggat TryOut (waktu WIB). Kosongkan bila tanpa tenggat.', '<input data-f="deadline" type="datetime-local" value="' + esc(toInput(D.deadline)) + '">') +
@@ -13431,7 +13486,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 
     box.addEventListener('input', (e) => {
       const t = e.target, f = t.dataset.f; if (!f) return; const i = +t.dataset.i;
-      if (f === 'title') D.title = t.value; else if (f === 'desc') D.desc = t.value; else if (f === 'deadline') D.deadline = fromInput(t.value); else if (f === 'openAt') D.openAt = fromInput(t.value);
+      if (f === 'title') D.title = t.value; else if (f === 'desc') D.desc = t.value; else if (f === 'deadline') D.deadline = fromInput(t.value); else if (f === 'openAt') D.openAt = fromInput(t.value); else if (f === 'free') D.free = !!t.checked;
       else if (f === 'sname') S0().name = t.value; else if (f === 'smin') S0().minutes = Number(t.value) || 0;
       else if (f === 'q') { const qq = S0().questions[i]; qq.q = t.value; qq._caret = t.selectionStart; const pv = box.querySelector('[data-pv="' + i + '"]'); if (pv) { const sh = hasPrev(qq); pv.style.display = sh ? '' : 'none'; if (sh) { pv.innerHTML = prevHtml(qq); hydrate(pv); } } } else if (f === 'exp') { S0().questions[i].exp = t.value; const pv = box.querySelector('[data-epv="' + i + '"]'); if (pv) { pv.style.display = hasFmt(t.value) ? '' : 'none'; pv.innerHTML = fmtTxt(esc(t.value)); } }
       else if (f === 'opt') { const k = +t.dataset.k; S0().questions[i].opts[k] = t.value; const pv = box.querySelector('[data-opv="' + i + '_' + k + '"]'); if (pv) { pv.style.display = hasFmt(t.value) ? '' : 'none'; pv.innerHTML = 'Pratinjau: ' + fmtTxt(esc(t.value)); } }
@@ -13571,7 +13626,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
         for (const e0 of pend) { showToast('Mengunggah gambar ' + (++n) + ' dari ' + pend.length + '...'); e0.ref = await putFile(e0._file, 'soal.jpg', 'image/jpeg'); e0._file = null; }
         const subtests = clean();
         const it = Object.assign({}, old || {}, { id: D.id, type: 'tryout', title, category: D.category, jenjang: D.jenjang, level: D.jenjang, subject: D.category, desc: (D.desc || '').trim(),
-          minutes: subtests.filter((s) => s.questions.length).reduce((x, s) => x + s.minutes, 0), deadline: D.deadline || 0, openAt: D.openAt || 0, subtests, questions: [], url: '', body: '', file: null, updatedAtMs: Date.now() });
+          minutes: subtests.filter((s) => s.questions.length).reduce((x, s) => x + s.minutes, 0), deadline: D.deadline || 0, openAt: D.openAt || 0, free: !!D.free, subtests, questions: [], url: '', body: '', file: null, updatedAtMs: Date.now() });
         const doc = JSON.parse(JSON.stringify(bank ? Object.assign({}, bank, { questions: subtests[0].questions, updatedAtMs: Date.now() }) : it));
         upsert(window.PREMIUM_ITEMS, doc);
         const saved = await push('sn_premium_items', doc.id, doc);
@@ -13715,6 +13770,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   function refresh() {
     save();
     if (!host.classList.contains('hidden')) renderPage();
+    if (!freeHost.classList.contains('hidden')) renderFree();
     const m = $('adminDashboardModal');
     if (m && !m.classList.contains('hidden') && state.adminTab === 'premium') window.renderAdminDashboardBody();
   }
@@ -14181,7 +14237,82 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 
   // Kartu TryOut diperbarui berkala supaya kunci terbuka dan tenggat tertutup otomatis tanpa muat ulang.
   setInterval(() => { if (!host.classList.contains('hidden') && (S.tab === 'tka' || S.tab === 'utbk') && !document.querySelector('.snp-ov')) renderGrid(false); }, 30000);
+  /* ---------- TryOut Gratis: follow Instagram + isi username, lalu kerjakan TryOut bertanda gratis ---------- */
+  const IG_RE = /^[A-Za-z0-9._]{1,30}$/;
+  const igOf = (u) => String((u && u.igUsername) || '').trim();
+  const freeItems = () => items().filter((i) => i.type === 'tryout' && i.free === true);
+  const ACT = 'section-shortcut-btn shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-display font-extrabold inline-flex items-center gap-1.5 cursor-pointer bg-brand-green text-white shadow-sm';
+  const IDLE = 'section-shortcut-btn shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer text-slate-600 hover:bg-white hover:text-brand-green';
+  const _navFree = window.navigateToPage;
+  window.navigateToPage = function (key, evt) {
+    if (key !== 'freeto') { freeHost.classList.add('hidden'); return _navFree.apply(this, arguments); }
+    if (evt && evt.preventDefault) evt.preventDefault();
+    if (state.groupChatOpen) closeGroupChatMobile(true);
+    state.activeShortcut = 'freeto';
+    PAGES.forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
+    host.classList.add('hidden');
+    document.querySelectorAll('.section-shortcut-btn').forEach((b) => { const on = b.dataset.shortcut === 'freeto'; b.setAttribute('aria-selected', String(on)); b.className = on ? ACT : IDLE; });
+    document.querySelectorAll('.mobile-nav-page-btn').forEach((b) => { b.className = 'mobile-nav-page-btn flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-display font-bold text-slate-500 hover:text-brand-green cursor-pointer'; });
+    const lbl = $('activeShortcutLabel'); if (lbl) lbl.textContent = 'Halaman Aktif: TryOut Gratis';
+    freeHost.classList.remove('hidden');
+    renderFree();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  function igForm(ig) {
+    return '<form onsubmit="return SNPremium.saveIg(event)" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">' +
+      '<span style="font-weight:800;color:#e9cf86">@</span>' +
+      '<input id="snpIg" maxlength="31" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="username Instagram kamu" value="' + esc(ig) + '" style="flex:1;min-width:190px;padding:11px 13px;border-radius:12px;border:1px solid rgba(201,162,75,.35);background:rgba(255,255,255,.06);color:#f6f0dc;font-size:16px;outline:none">' +
+      '<button class="snp-btn" id="snpIgBtn" type="submit">' + (ig ? 'Perbarui' : 'Simpan') + '</button>' +
+      (ig ? '<span style="flex-basis:100%;font-size:12.5px;color:#7dd3a8">\u2713 Username tersimpan: @' + esc(ig) + '</span>' : '') + '</form>';
+  }
+  function renderFree() {
+    const u = me(), ig = igOf(u), list = freeItems();
+    const off = String(window.SN_IG_OFFICIAL || '').replace(/^@/, '');
+    const offTxt = off ? '<a href="https://instagram.com/' + esc(off) + '" target="_blank" rel="noopener" style="color:#e9cf86;font-weight:800;text-decoration:underline">@' + esc(off) + '</a>' : '<b style="color:#e9cf86">Instagram StudyNotes</b>';
+    let h = '<section class="snp-hero"><div class="snp-crown"><i data-lucide="gift" class="w-5 h-5"></i></div><h1 class="snp-serif">TryOut Gratis</h1>' +
+      '<p>Coba TryOut StudyNotes tanpa bayar. Syaratnya: punya akun StudyNotes dan follow ' + offTxt + ', lalu isi username Instagram-mu di bawah sebelum mengerjakan.</p></section>';
+    if (!u) {
+      h += '<div class="snp-empty" style="margin-top:16px">Masuk atau daftar akun dulu untuk membuka TryOut gratis.<div style="margin-top:12px"><button class="snp-btn" onclick="openAuthModal(\'register\')">Daftar / Masuk</button></div></div>';
+    } else {
+      h += '<h2 class="snp-h2">1. Isi username Instagram</h2><p class="snp-sub">Follow ' + offTxt + ' dulu, lalu tulis username Instagram-mu. Admin mencocokkannya dengan daftar follower.</p>' + igForm(ig) +
+        '<h2 class="snp-h2" style="margin-top:28px">2. Pilih TryOut gratis</h2>' +
+        '<div class="snp-grid">' + (list.length ? list.map(card).join('') : '<div class="snp-empty">Belum ada TryOut gratis. Pantau terus ya, admin akan menambahkannya.</div>') + '</div>';
+      if (isAdm(u)) h += '<div style="margin-top:26px"><button class="snp-btn ghost" onclick="SNPremium.igList()">Lihat daftar username Instagram (admin)</button></div>';
+    }
+    freeHost.innerHTML = '<div class="snp-wrap">' + h + '</div>';
+    if (window.lucide) lucide.createIcons();
+  }
+  async function saveIg(ev) {
+    if (ev) ev.preventDefault();
+    const inp = $('snpIg'), btn = $('snpIgBtn'); if (!inp) return false;
+    const v = String(inp.value || '').trim().replace(/^@/, '');
+    if (!IG_RE.test(v)) { showToast('Username Instagram tidak valid. Pakai huruf, angka, titik, atau garis bawah (maks 30).'); return false; }
+    if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+    try {
+      const r = await api({ tryout: 'ig', username: v });
+      const u = me(); if (u) u.igUsername = r.igUsername || v.toLowerCase();
+      showToast('Username Instagram tersimpan.');
+    } catch (e) { showToast((e && e.message) || 'Gagal menyimpan username.'); }
+    renderFree();
+    return false;
+  }
+  async function igList() {
+    const el = overlay('', 'wide light'); const box = el.firstChild; el.lock = true;
+    const top = '<div class="snx-top"><h3 style="font-weight:800;font-size:16px">Username Instagram pendaftar TryOut Gratis</h3><button type="button" class="snx-btn" id="snxC">Tutup</button></div>';
+    box.innerHTML = top + '<p style="font-size:13px;margin-top:10px">Memuat...</p>';
+    const bindC = () => { const c = box.querySelector('#snxC'); if (c) c.onclick = () => el.close(); };
+    bindC();
+    try {
+      const d = await api({ tryout: 'iglist' }), rows = d.users || [];
+      box.innerHTML = top + '<p style="font-size:12.5px;margin:10px 0">' + rows.length + ' username. Cocokkan dengan daftar follower Instagram.</p>' +
+        (rows.length ? '<div style="overflow-x:auto"><table style="width:100%;font-size:12.5px;border-collapse:collapse"><tr style="text-align:left;color:#64748b"><th>Instagram</th><th>Nama</th><th>Email</th><th>Diisi</th></tr>' +
+          rows.map((r) => '<tr style="border-top:1px solid #e2e8f0"><td style="padding:5px 8px 5px 0"><a href="https://instagram.com/' + esc(r.igUsername) + '" target="_blank" rel="noopener" style="color:#15803d;font-weight:700">@' + esc(r.igUsername) + '</a></td><td>' + esc(r.name || '-') + '</td><td>' + esc(r.email) + '</td><td>' + (r.igSavedAt ? esc(fmtDT(r.igSavedAt)) : '-') + '</td></tr>').join('') + '</table></div>' : '<p style="font-size:13px">Belum ada yang mengisi.</p>');
+      bindC();
+    } catch (e) { box.innerHTML = top + '<p style="font-size:13px;margin-top:10px;color:#be123c">' + esc((e && e.message) || 'Gagal memuat.') + '</p>'; bindC(); }
+  }
+
   window.SNPremium = {
+    saveIg, igList,
     refresh,
     buy,
     open: openItem,
