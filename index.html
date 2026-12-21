@@ -3284,7 +3284,7 @@
             }
             // Kolom milik server (akses PDF, status referral, peran) tidak boleh ditulis dari browser non-admin.
             if (colName === 'sn_users' && payload && window.__SN_IS_ADMIN__ !== true) {
-              const { purchasedIds: _p1, referralDiscountUsed: _p2, referralDiscountActive: _p3, role: _p4, premiumUntil: _p5, premiumPlan: _p6, coins: _p7, coinUnlocks: _p8, ...safe } = payload;
+              const { purchasedIds: _p1, referralDiscountUsed: _p2, referralDiscountActive: _p3, role: _p4, premiumUntil: _p5, premiumPlan: _p6, coins: _p7, coinUnlocks: _p8, igUsername: _p9, igSavedAt: _p10, ...safe } = payload;
               payload = safe;
             }
             try {
@@ -3378,12 +3378,12 @@
           removePremiumFile: async (path) => {
             try { await deleteObject(sRef(getStorage(app), path)); return true; } catch (err) { return false; }
           },
-          uploadPremiumChunks: async (fileId, base64Str, onProgress, chunkSize = 700000) => {
+          uploadPremiumChunks: async (fileId, base64Str, onProgress, chunkSize = 700000, pub = false) => {
             const total = Math.ceil(base64Str.length / chunkSize);
             for (let i = 0; i < total; i++) {
               await setDoc(
                 doc(db, 'artifacts', appId, 'public', 'data', 'sn_premium_files', `${fileId}_${i}`),
-                { fileId, index: i, total, data: base64Str.slice(i * chunkSize, (i + 1) * chunkSize) }
+                Object.assign({ fileId, index: i, total, data: base64Str.slice(i * chunkSize, (i + 1) * chunkSize) }, pub ? { free: true } : {})
               );
               if (onProgress) onProgress((i + 1) / total);
             }
@@ -3442,6 +3442,10 @@
               if (scope.isAdmin) return [col, pcol];
               return me ? [col, query(pcol, where('allowedEmails', 'array-contains', me))] : [col];
             }
+            case 'sn_premium_items':
+              // Akun non-Premium hanya boleh membaca item bertanda gratis (lihat Rules). Listener penuh tetap dipasang untuk Premium/admin.
+              if (scope.isAdmin) return [col];
+              return me ? [col, query(col, where('free', '==', true))] : [col];
             case 'sn_qris_sessions':
               return []; // fitur QRIS manual sudah diganti Midtrans
             default:
@@ -12370,12 +12374,18 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   const toB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => rej(new Error('Gagal membaca file.')); r.readAsDataURL(blob); });
   function b64Blob(b64, mime) { const bin = atob(b64); const arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); return new Blob([arr], { type: mime }); }
 
-  async function putFile(blob, name, mime, onP) {
+  async function putFile(blob, name, mime, onP, pub) {
     const cl = window.__SN_CLOUD__;
     if (!cl || !cl.ready) throw new Error('Cloud belum tersambung. Cek koneksi, lalu coba lagi.');
     const id = 'PF-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     const ext = (String(name).match(/\.[A-Za-z0-9]{1,5}$/) || [''])[0].toLowerCase();
     const base = { name: String(name), size: blob.size, mime };
+    if (pub) {
+      // TryOut gratis: berkas harus bisa dibaca akun non-Premium, jadi disimpan sebagai potongan bertanda free (bukan Storage).
+      if (blob.size > 10 * MB) throw new Error('Gambar untuk TryOut gratis maksimal ' + fmtSize(10 * MB) + '. Kecilkan dulu gambarnya.');
+      const chunks = await cl.uploadPremiumChunks(id, await toB64(blob), onP, undefined, true);
+      return Object.assign({ kind: 'chunks', fileId: id, chunks, pub: true }, base);
+    }
     try {
       const path = 'premium_files/' + id + ext;
       await cl.uploadPremiumFile(path, blob, mime, onP);
@@ -13327,9 +13337,9 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   const blankQ = () => ({ t: 'pg', q: '', img: null, imgs: [], oimgs: [null, null, null, null, null], opts: ['', '', '', '', ''], key: -1, keys: [], vals: [], exp: '', cog: 'LOTS' });
   const mkey = (m) => (m && (m.path || m.fileId)) || '';
 
-  function tryoutEditor(old, cat0, jn0, bank) {
+  function tryoutEditor(old, cat0, jn0, bank, freeNew) {
     const J0 = jn0 === 'SMP' ? 'SMP' : 'SMA'; if (J0 === 'SMP') cat0 = 'TKA';
-    const D = old ? JSON.parse(JSON.stringify(old)) : { id: 'PI-' + Date.now().toString(36), type: 'tryout', title: '', category: cat0 || 'UTBK', jenjang: J0, desc: '', subtests: template(cat0 || 'UTBK', J0), deadline: 0, openAt: 0 };
+    const D = old ? JSON.parse(JSON.stringify(old)) : { id: 'PI-' + Date.now().toString(36), type: 'tryout', title: '', category: cat0 || 'UTBK', jenjang: J0, desc: '', subtests: template(cat0 || 'UTBK', J0), deadline: 0, openAt: 0, free: !!freeNew };
     D.jenjang = jn(D);
     D.subtests.forEach((s) => { s.questions = s.questions || []; s.questions.forEach((q) => {
       // Normalisasi: q.imgs = [{ref,_file,_prev}]; gambar lama (q.img) dipindah ke akhir teks soal.
@@ -13623,7 +13633,11 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       busy = true; const sb = box.querySelector('#snxSave'); if (sb) { sb.disabled = true; sb.style.opacity = '.6'; }
       try {
         let n = 0;
-        for (const e0 of pend) { showToast('Mengunggah gambar ' + (++n) + ' dari ' + pend.length + '...'); e0.ref = await putFile(e0._file, 'soal.jpg', 'image/jpeg'); e0._file = null; }
+        for (const e0 of pend) { showToast('Mengunggah gambar ' + (++n) + ' dari ' + pend.length + '...'); e0.ref = await putFile(e0._file, 'soal.jpg', 'image/jpeg', null, !!D.free); e0._file = null; }
+        if (D.free) {
+          const lama = []; D.subtests.forEach((s) => s.questions.forEach((q) => allImgs(q).forEach((e0) => { if (e0.ref && e0.ref.pub !== true) lama.push(e0); })));
+          if (lama.length) throw new Error('TryOut gratis tidak bisa memakai gambar lama dari TryOut berbayar (' + lama.length + ' gambar). Hapus gambar itu lalu unggah ulang, atau matikan centang TryOut Gratis.');
+        }
         const subtests = clean();
         const it = Object.assign({}, old || {}, { id: D.id, type: 'tryout', title, category: D.category, jenjang: D.jenjang, level: D.jenjang, subject: D.category, desc: (D.desc || '').trim(),
           minutes: subtests.filter((s) => s.questions.length).reduce((x, s) => x + s.minutes, 0), deadline: D.deadline || 0, openAt: D.openAt || 0, free: !!D.free, subtests, questions: [], url: '', body: '', file: null, updatedAtMs: Date.now() });
@@ -14265,6 +14279,22 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       '<button class="snp-btn" id="snpIgBtn" type="submit">' + (ig ? 'Perbarui' : 'Simpan') + '</button>' +
       (ig ? '<span style="flex-basis:100%;font-size:12.5px;color:#7dd3a8">\u2713 Username tersimpan: @' + esc(ig) + '</span>' : '') + '</form>';
   }
+  // Admin: tombol tambah TryOut langsung dari halaman TryOut Gratis (memakai editor TryOut yang sama dengan menu Premium).
+  const admBtn = 'class="snp-btn" style="padding:9px 14px;font-size:12.5px"';
+  const admBar = '<div style="margin-top:20px;padding:14px 16px;border-radius:16px;border:1px solid rgba(201,162,75,.35);background:rgba(201,162,75,.08)">' +
+    '<b style="color:#e9cf86">Admin: tambah TryOut Gratis</b>' +
+    '<p class="snp-sub" style="margin-top:4px">Soal bisa diimpor dari file TXT, diberi gambar, dan memakai rumus LaTeX ($...$). Tenggat dan waktu buka diatur di formulir. TryOut yang dibuat dari sini otomatis bertanda gratis.</p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' +
+    '<button type="button" ' + admBtn + ' onclick="SNPremium.addFree(\'TKA\',\'SMA\')">+ TryOut TKA SMA</button>' +
+    '<button type="button" ' + admBtn + ' onclick="SNPremium.addFree(\'TKA\',\'SMP\')">+ TryOut TKA SMP</button>' +
+    '<button type="button" ' + admBtn + ' onclick="SNPremium.addFree(\'UTBK\',\'SMA\')">+ TryOut UTBK</button>' +
+    '</div></div>';
+  function freeCard(i) {
+    let c = card(i);
+    if (!isAdm(me())) return c;
+    const b = 'class="snp-btn ghost" style="padding:6px 12px;font-size:12px"';
+    return c.replace(/<\/article>$/, '<div style="display:flex;gap:8px;margin-top:10px"><button type="button" ' + b + ' onclick="SNPremium.edit(\'' + esc(i.id) + '\')">Edit</button><button type="button" ' + b + ' onclick="SNPremium.del(\'' + esc(i.id) + '\')">Hapus</button></div></article>');
+  }
   function renderFree() {
     const u = me(), ig = igOf(u), list = freeItems();
     const off = String(window.SN_IG_OFFICIAL || '').replace(/^@/, '');
@@ -14274,9 +14304,9 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (!u) {
       h += '<div class="snp-empty" style="margin-top:16px">Masuk atau daftar akun dulu untuk membuka TryOut gratis.<div style="margin-top:12px"><button class="snp-btn" onclick="openAuthModal(\'register\')">Daftar / Masuk</button></div></div>';
     } else {
-      h += '<h2 class="snp-h2">1. Isi username Instagram</h2><p class="snp-sub">Follow ' + offTxt + ' dulu, lalu tulis username Instagram-mu. Admin mencocokkannya dengan daftar follower.</p>' + igForm(ig) +
+      h += (isAdm(u) ? admBar : '') + '<h2 class="snp-h2">1. Isi username Instagram</h2><p class="snp-sub">Follow ' + offTxt + ' dulu, lalu tulis username Instagram-mu. Admin mencocokkannya dengan daftar follower.</p>' + igForm(ig) +
         '<h2 class="snp-h2" style="margin-top:28px">2. Pilih TryOut gratis</h2>' +
-        '<div class="snp-grid">' + (list.length ? list.map(card).join('') : '<div class="snp-empty">Belum ada TryOut gratis. Pantau terus ya, admin akan menambahkannya.</div>') + '</div>';
+        '<div class="snp-grid">' + (list.length ? list.map(freeCard).join('') : '<div class="snp-empty">Belum ada TryOut gratis. Pantau terus ya, admin akan menambahkannya.</div>') + '</div>';
       if (isAdm(u)) h += '<div style="margin-top:26px"><button class="snp-btn ghost" onclick="SNPremium.igList()">Lihat daftar username Instagram (admin)</button></div>';
     }
     freeHost.innerHTML = '<div class="snp-wrap">' + h + '</div>';
@@ -14326,6 +14356,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     setSubj(v) { S.subj = v; renderGrid(false); },
     tryStat(v) { S.tryStat = v; renderGrid(false); },
     planForm(id) { planFormOpen(id); },
+    addFree(cat, j) { tryoutEditor(null, cat, j, null, true); },
     add(type, cat, j) { if (type === 'tryout') tryoutEditor(null, cat, j); else fileItemForm(type, null); },
     edit(id) { const it = (window.PREMIUM_ITEMS || []).find((x) => x.id === id); if (!it) return; if (it.type === 'tryout') tryoutEditor(it); else fileItemForm(it.type, it); },
     del: delItem,
