@@ -429,4 +429,76 @@ async function igApprove(user, body, res) {
   return res.status(200).json({ ok: true, approved: approve, count: done });
 }
 
-module.exports = { saveIg, igList, igApprove, unlock, submit, myResult, board, adminSummary, finalize, calibrate, toScale, isCorrect, GRACE_MS };
+/* ---------------- Sertifikat hasil TryOut (khusus TryOut gratis) ---------------- */
+const certs = () => S.db().collection('private_tryout_certs');
+const certCount = () => S.db().collection('private_tryout_certcount');
+const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const wibDate = (ms) => new Date(Number(ms) + 7 * 3600 * 1000);
+const fmtTgl = (ms) => { const d = wibDate(ms); return d.getUTCDate() + ' ' + BULAN[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
+const kategoriOf = (sc) => (sc >= 650 ? 'Sangat Baik' : sc >= 550 ? 'Baik' : sc >= 450 ? 'Cukup' : 'Perlu Ditingkatkan');
+
+// Nomor urut per TryOut dan tetap sama bila sertifikat diunduh ulang: SN-<TKA|UTBK>-<yymmdd tenggat WIB>-<0001>.
+async function certNumber(itemId, it, email) {
+  const ref = certs().doc(keyOf(itemId, 'cert', email));
+  const had = await ref.get();
+  if (had.exists) return had.data().number;
+  const cref = certCount().doc(String(itemId).replace(/\//g, '_'));
+  const d = wibDate(it.deadline);
+  const ymd = String(d.getUTCFullYear()).slice(2) + String(d.getUTCMonth() + 1).padStart(2, '0') + String(d.getUTCDate()).padStart(2, '0');
+  const kind = it.category === 'UTBK' ? 'UTBK' : 'TKA';
+  return S.db().runTransaction(async (t) => {
+    const again = await t.get(ref);
+    if (again.exists) return again.data().number;
+    const c = await t.get(cref);
+    const n = (c.exists ? Number(c.data().n || 0) : 0) + 1;
+    const number = 'SN-' + kind + '-' + ymd + '-' + String(n).padStart(4, '0');
+    t.set(cref, { n });
+    t.set(ref, { itemId, email, number, seq: n, issuedAt: Date.now() });
+    return number;
+  });
+}
+
+// Data sertifikat milik peserta sendiri. Gambar PDF-nya dibuat di browser (index.html).
+async function cert(user, body, res) {
+  const itemId = String(body.itemId || '');
+  const email = user.email.toLowerCase();
+  const u = await userInfo(email);
+  const it = await loadItem(itemId);
+  if (!it) return res.status(isPremiumUser(email, u) ? 404 : 403).json({ error: isPremiumUser(email, u) ? 'TryOut tidak ditemukan.' : 'TryOut khusus akun Premium.' });
+  if (!canDo(email, u, it)) return res.status(403).json({ error: denyMsg(it, u) });
+  if (it.free !== true) return res.status(400).json({ error: 'Sertifikat hanya tersedia untuk TryOut gratis.' });
+  const deadline = Number(it.deadline || 0);
+  if (!deadline) return res.status(400).json({ error: 'TryOut ini tidak memakai tenggat, jadi belum ada nilai resmi untuk sertifikat.' });
+  const fin = await finalize(itemId, false);
+  if (fin.status !== 'final') return res.status(200).json({ status: fin.status, deadline, serverNow: Date.now() });
+
+  const all = (await results().where('itemId', '==', itemId).get()).docs.map((d) => d.data());
+  const lateRows = (await lates().where('itemId', '==', itemId).where('email', '==', email).get()).docs.map((d) => d.data());
+  const mine = {};
+  all.filter((r) => r.email === email).forEach((r) => { mine[r.subtestId] = { score: r.score, correct: r.correct, total: r.total, late: false }; });
+  lateRows.forEach((x) => { if (!mine[x.subtestId] && x.result) mine[x.subtestId] = { score: x.result.score, correct: x.result.correct, total: x.result.total, late: true }; });
+  const rows = (it.subtests || []).filter((s) => mine[s.id]).map((s) => ({ name: String(s.name || 'Subtes'), correct: mine[s.id].correct, total: mine[s.id].total, score: mine[s.id].score, kategori: kategoriOf(mine[s.id].score), late: mine[s.id].late }));
+  if (!rows.length) return res.status(404).json({ error: 'Kamu belum punya nilai di TryOut ini, jadi sertifikat belum bisa dibuat.' });
+
+  // Peringkat dan rata-rata hanya dari pengerjaan tepat waktu; peserta susulan tidak masuk peringkat.
+  const per = {};
+  all.forEach((r) => { const p = per[r.email] = per[r.email] || { email: r.email, sum: 0, n: 0 }; p.sum += r.score; p.n += 1; });
+  const overall = Object.keys(per).map((k) => ({ email: k, score: Math.round(per[k].sum / per[k].n) }));
+  const sorted = rankRows(overall, 'score');
+  const meRank = sorted.find((r) => r.email === email);
+  const anyLate = rows.some((r) => r.late);
+  const total = Math.round(rows.reduce((a, r) => a + r.score, 0) / rows.length);
+  const avgAll = overall.length ? Math.round(overall.reduce((a, r) => a + r.score, 0) / overall.length) : total;
+  const number = await certNumber(itemId, it, email);
+  const openAt = Number(it.openAt || 0);
+  const tanggal = openAt && fmtTgl(openAt) !== fmtTgl(deadline) ? fmtTgl(openAt) + ' s.d. ' + fmtTgl(deadline) : fmtTgl(deadline);
+  const kind = it.category === 'UTBK' ? 'UTBK-SNBT' : 'TKA ' + (it.jenjang === 'SMP' || it.level === 'SMP' ? 'SMP' : 'SMA');
+  const ig = String(u.igUsername || '').trim();
+  const nm = String(u.name || (all.find((r) => r.email === email) || lateRows[0] || {}).name || email.split('@')[0]).slice(0, 80);
+  return res.status(200).json({
+    status: 'final',
+    cert: { number, name: nm, ig: ig ? '@' + ig : '', title: String(it.title || 'TryOut'), kind, tanggal, issued: fmtTgl(Date.now()), participants: overall.length, avgAll, total, totalKat: kategoriOf(total), rank: !anyLate && meRank ? meRank.pos : null, late: anyLate, rows }
+  });
+}
+
+module.exports = { cert, saveIg, igList, igApprove, unlock, submit, myResult, board, adminSummary, finalize, calibrate, toScale, isCorrect, GRACE_MS };
