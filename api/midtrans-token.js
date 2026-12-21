@@ -55,6 +55,8 @@ module.exports = async (req, res) => {
       lap('tryout-' + tryoutAction);
       if (S.limited('tryout:' + user.email, 60)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
       const tb = S.readBody(req);
+      if (tryoutAction === 'ig') return await withTimeout(T.saveIg(user, tb, res), 20000, 'tryout-ig');
+      if (tryoutAction === 'iglist') return await withTimeout(T.igList(user, tb, res), 55000, 'tryout-iglist');
       if (tryoutAction === 'unlock') return await withTimeout(T.unlock(user, tb, res), 55000, 'tryout-unlock');
       if (tryoutAction === 'submit') return await withTimeout(T.submit(user, tb, res), 25000, 'tryout-submit');
       if (tryoutAction === 'result') return await withTimeout(T.myResult(user, tb, res), 55000, 'tryout-result');
