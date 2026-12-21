@@ -137,7 +137,11 @@ const isPremiumUser = (email, u) => isAdminUser(email, u) || Number(u.premiumUnt
 
 // Akun biasa (non-Premium) boleh mengerjakan TryOut yang ditandai gratis, asal sudah mengisi username Instagram.
 const IG_RE = /^[A-Za-z0-9._]{1,30}$/;
-const canDo = (email, u, it) => isPremiumUser(email, u) || Boolean(it && it.free === true && String(u.igUsername || '').trim());
+const igApproved = (u) => !!u && u.igApproved === true;
+const canDo = (email, u, it) => isPremiumUser(email, u) || Boolean(it && it.free === true && String(u.igUsername || '').trim() && igApproved(u));
+const denyMsg = (it, u) => (it && it.free === true
+  ? (String((u && u.igUsername) || '').trim() ? 'Username Instagram-mu belum di-ACC admin. Tunggu persetujuan ya.' : 'Isi username Instagram dulu untuk mengerjakan TryOut gratis.')
+  : 'TryOut khusus akun Premium.');
 
 async function loadItem(itemId) {
   const s = await S.col('sn_premium_items').doc(String(itemId)).get();
@@ -153,7 +157,7 @@ async function unlock(user, body, res) {
   const uu = await userInfo(email);
   const it = await loadItem(itemId);
   if (!it) return res.status(404).json({ error: 'TryOut tidak ditemukan.' });
-  if (!canDo(email, uu, it)) return res.status(403).json({ error: it.free === true ? 'Isi username Instagram dulu untuk mengerjakan TryOut gratis.' : 'TryOut khusus akun Premium.' });
+  if (!canDo(email, uu, it)) return res.status(403).json({ error: denyMsg(it, uu) });
   const deadline = Number(it.deadline || 0);
   if (!deadline) return res.status(400).json({ error: 'TryOut ini tidak memakai tenggat.' });
   if (Date.now() <= deadline + GRACE_MS) return res.status(409).json({ error: 'Susulan bisa dibuka 2 menit setelah tenggat.' });
@@ -217,7 +221,7 @@ async function submit(user, body, res) {
   const email = user.email.toLowerCase();
   const u = await userInfo(email);
   const it = await loadItem(itemId);
-  if (it && !canDo(email, u, it)) return res.status(403).json({ error: it.free === true ? 'Isi username Instagram dulu untuk mengerjakan TryOut gratis.' : 'TryOut khusus akun Premium.' });
+  if (it && !canDo(email, u, it)) return res.status(403).json({ error: denyMsg(it, u) });
   if (!it && !isPremiumUser(email, u)) return res.status(403).json({ error: 'TryOut khusus akun Premium.' });
   const sub = it && (it.subtests || []).find((s) => s.id === subId && (s.questions || []).length);
   if (!sub) return res.status(404).json({ error: 'TryOut atau subtes tidak ditemukan.' });
@@ -291,7 +295,7 @@ async function myResult(user, body, res) {
   const u = await userInfo(email);
   const it = await loadItem(itemId);
   if (!it) return res.status(isPremiumUser(email, u) ? 404 : 403).json({ error: isPremiumUser(email, u) ? 'TryOut tidak ditemukan.' : 'TryOut khusus akun Premium.' });
-  if (!canDo(email, u, it)) return res.status(403).json({ error: it.free === true ? 'Isi username Instagram dulu untuk mengerjakan TryOut gratis.' : 'TryOut khusus akun Premium.' });
+  if (!canDo(email, u, it)) return res.status(403).json({ error: denyMsg(it, u) });
   const deadline = Number(it.deadline || 0);
   const openAt = Number(it.openAt || 0);
   if (openAt && Date.now() < openAt && !isAdminUser(email, u)) return res.status(200).json({ status: 'locked', openAt, serverNow: Date.now() });
@@ -331,19 +335,20 @@ async function board(user, body, res) {
   const uu = await userInfo(email);
   const it = await loadItem(itemId);
   if (!it) return res.status(isPremiumUser(email, uu) ? 404 : 403).json({ error: isPremiumUser(email, uu) ? 'TryOut tidak ditemukan.' : 'TryOut khusus akun Premium.' });
-  if (!canDo(email, uu, it)) return res.status(403).json({ error: it.free === true ? 'Isi username Instagram dulu untuk mengerjakan TryOut gratis.' : 'TryOut khusus akun Premium.' });
+  if (!canDo(email, uu, it)) return res.status(403).json({ error: denyMsg(it, uu) });
   if (!Number(it.deadline || 0)) return res.status(200).json({ status: 'none' });
   const fin = await finalize(itemId, false);
   if (fin.status !== 'final') return res.status(200).json({ status: fin.status, deadline: Number(it.deadline), serverNow: Date.now() });
   const rs = (await results().where('itemId', '==', itemId).get()).docs.map((d) => d.data());
   const pub = (r, mine) => ({ name: String(r.name || 'Peserta').slice(0, 40), score: r.score, correct: r.correct, total: r.total, rank: r.pos, me: mine });
+  const avgOf = (rows) => (rows.length ? Math.round(rows.reduce((a, r) => a + Number(r.score || 0), 0) / rows.length) : 0);
   const subOut = {};
   const bySub = {};
   rs.forEach((r) => { (bySub[r.subtestId] = bySub[r.subtestId] || []).push(Object.assign({}, r)); });
   Object.keys(bySub).forEach((sid) => {
     const sorted = rankRows(bySub[sid], 'score');
     const mine = sorted.find((r) => r.email === email);
-    subOut[sid] = { participants: sorted.length, top: sorted.slice(0, BOARD_TOP).map((r) => pub(r, r.email === email)), mine: mine ? pub(mine, true) : null };
+    subOut[sid] = { participants: sorted.length, avg: avgOf(sorted), top: sorted.slice(0, BOARD_TOP).map((r) => pub(r, r.email === email)), mine: mine ? pub(mine, true) : null };
   });
   // Gabungan: rata-rata skor semua subtes yang dikerjakan peserta.
   const per = {};
@@ -354,7 +359,7 @@ async function board(user, body, res) {
   const pubAll = (r, mine) => Object.assign(pub(r, mine), { subtests: r.subtests });
   return res.status(200).json({
     status: 'final', serverNow: Date.now(),
-    overall: { participants: sortedAll.length, top: sortedAll.slice(0, BOARD_TOP).map((r) => pubAll(r, r.email === email)), mine: meAll ? pubAll(meAll, true) : null },
+    overall: { participants: sortedAll.length, avg: avgOf(sortedAll), top: sortedAll.slice(0, BOARD_TOP).map((r) => pubAll(r, r.email === email)), mine: meAll ? pubAll(meAll, true) : null },
     subtests: subOut
   });
 }
@@ -386,9 +391,14 @@ async function saveIg(user, body, res) {
   const email = user.email.toLowerCase();
   const v = String(body.username || '').trim().replace(/^@/, '');
   if (!IG_RE.test(v)) return res.status(400).json({ error: 'Username Instagram tidak valid. Pakai huruf, angka, titik, atau garis bawah (maks 30).' });
-  const igUsername = v.toLowerCase(), igSavedAt = Date.now();
-  await S.col('sn_users').doc(email).set({ igUsername, igSavedAt }, { merge: true });
-  return res.status(200).json({ ok: true, igUsername, igSavedAt });
+  const igUsername = v.toLowerCase();
+  const ref = S.col('sn_users').doc(email);
+  const cur = (await ref.get()).data() || {};
+  // Username yang sama tidak mengubah status ACC; username baru harus di-ACC ulang oleh admin.
+  if (String(cur.igUsername || '') === igUsername) return res.status(200).json({ ok: true, igUsername, igSavedAt: Number(cur.igSavedAt || 0), igApproved: cur.igApproved === true });
+  const igSavedAt = Date.now();
+  await ref.set({ igUsername, igSavedAt, igApproved: false, igApprovedAt: 0 }, { merge: true });
+  return res.status(200).json({ ok: true, igUsername, igSavedAt, igApproved: false });
 }
 
 // Admin: daftar username Instagram untuk dicocokkan dengan daftar follower.
@@ -396,9 +406,27 @@ async function igList(user, body, res) {
   const email = user.email.toLowerCase();
   if (!isAdminUser(email, await userInfo(email))) return res.status(403).json({ error: 'Khusus admin.' });
   const snap = await S.col('sn_users').where('igUsername', '>', '').get();
-  const users = snap.docs.map((d) => { const x = d.data(); return { igUsername: x.igUsername, name: x.name || '', email: String(x.email || d.id), igSavedAt: Number(x.igSavedAt || 0) }; })
+  const users = snap.docs.map((d) => { const x = d.data(); return { igUsername: x.igUsername, name: x.name || '', email: String(x.email || d.id), igSavedAt: Number(x.igSavedAt || 0), igApproved: x.igApproved === true, key: d.id }; })
     .sort((a, b) => b.igSavedAt - a.igSavedAt).slice(0, 5000);
   return res.status(200).json({ users });
 }
 
-module.exports = { saveIg, igList, unlock, submit, myResult, board, adminSummary, finalize, calibrate, toScale, isCorrect, GRACE_MS };
+// Admin: ACC / cabut ACC akses TryOut Gratis (satu atau banyak akun sekaligus).
+async function igApprove(user, body, res) {
+  const email = user.email.toLowerCase();
+  if (!isAdminUser(email, await userInfo(email))) return res.status(403).json({ error: 'Khusus admin.' });
+  const keys = (Array.isArray(body.emails) ? body.emails : [body.email]).map((x) => String(x || '').trim().toLowerCase()).filter(Boolean).slice(0, 300);
+  if (!keys.length) return res.status(400).json({ error: 'Pilih akun yang mau di-ACC.' });
+  const approve = body.approve !== false;
+  let done = 0;
+  for (const k of keys) {
+    const ref = S.col('sn_users').doc(k);
+    const snap = await ref.get();
+    if (!snap.exists || !String((snap.data() || {}).igUsername || '').trim()) continue;
+    await ref.set(approve ? { igApproved: true, igApprovedAt: Date.now(), igApprovedBy: email } : { igApproved: false, igApprovedAt: 0, igApprovedBy: email }, { merge: true });
+    done += 1;
+  }
+  return res.status(200).json({ ok: true, approved: approve, count: done });
+}
+
+module.exports = { saveIg, igList, igApprove, unlock, submit, myResult, board, adminSummary, finalize, calibrate, toScale, isCorrect, GRACE_MS };
