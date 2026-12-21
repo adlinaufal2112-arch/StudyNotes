@@ -2041,6 +2041,10 @@
       <i data-lucide="graduation-cap" class="w-4 h-4"></i>
       <span>Dashboard</span>
     </button>
+    <button type="button" id="mobileNavBtnFreeTO" data-shortcut="freeto" onclick="navigateToPage('freeto', event)" class="mobile-nav-page-btn flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-display font-bold text-slate-500 hover:text-brand-green cursor-pointer">
+      <i data-lucide="gift" class="w-4 h-4"></i>
+      <span>TO Gratis</span>
+    </button>
     <button type="button" id="mobileNavBtnChat" onclick="openChatTab()" class="relative flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-display font-bold text-slate-500 hover:text-brand-green cursor-pointer">
       <i data-lucide="message-circle" class="w-4 h-4"></i>
       <span>Chat</span>
@@ -3284,7 +3288,7 @@
             }
             // Kolom milik server (akses PDF, status referral, peran) tidak boleh ditulis dari browser non-admin.
             if (colName === 'sn_users' && payload && window.__SN_IS_ADMIN__ !== true) {
-              const { purchasedIds: _p1, referralDiscountUsed: _p2, referralDiscountActive: _p3, role: _p4, premiumUntil: _p5, premiumPlan: _p6, coins: _p7, coinUnlocks: _p8, igUsername: _p9, igSavedAt: _p10, ...safe } = payload;
+              const { purchasedIds: _p1, referralDiscountUsed: _p2, referralDiscountActive: _p3, role: _p4, premiumUntil: _p5, premiumPlan: _p6, coins: _p7, coinUnlocks: _p8, igUsername: _p9, igSavedAt: _p10, igApproved: _p11, igApprovedAt: _p12, igApprovedBy: _p13, ...safe } = payload;
               payload = safe;
             }
             try {
@@ -12727,7 +12731,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     let d;
     try { d = await api({ tryout: 'board', itemId: it.id }); }
     catch (e) { box.innerHTML = head + '<p class="snp-sub" style="margin-top:10px">' + esc(e.message || 'Gagal memuat peringkat.') + '</p>'; bindX(); return; }
-    if (d.status !== 'final') { box.innerHTML = head + '<p class="snp-sub" style="margin-top:10px">Peringkat keluar otomatis setelah tenggat TryOut selesai.</p>'; bindX(); return; }
+    if (d.status !== 'final') { box.innerHTML = head + '<p class="snp-sub" style="margin-top:10px">' + (d.status === 'none' ? 'TryOut ini tidak memakai tenggat, jadi tidak ada peringkat.' : 'Peringkat keluar otomatis setelah tenggat TryOut selesai.') + '</p>'; bindX(); return; }
     const tabs = [{ id: '_all', label: 'Gabungan', data: d.overall, avg: true }].concat((subs || []).filter((s) => d.subtests && d.subtests[s.id]).map((s) => ({ id: s.id, label: s.name, data: d.subtests[s.id] })));
     let cur = '_all';
     const medal = (n) => n === 1 ? '🥇' : n === 2 ? '🥈' : n === 3 ? '🥉' : n;
@@ -12738,6 +12742,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       box.innerHTML = head +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">' + tabs.map((x) => '<button type="button" class="snp-btn snp-sm' + (x.id === cur ? '' : ' ghost') + '" data-tab="' + esc(x.id) + '">' + esc(x.label) + '</button>').join('') + '</div>' +
         '<p class="snp-sub" style="margin-top:10px">' + (t.avg ? 'Rata-rata skor IRT dari semua subtes yang dikerjakan. ' : 'Skor IRT subtes ini. ') + dt.participants + ' peserta tepat waktu. Pengerjaan susulan tidak masuk peringkat.' + (dt.participants < 10 ? ' Peserta masih sedikit, jadi peringkat ini perkiraan.' : '') + '</p>' +
+        (dt.participants ? '<div style="margin-top:12px;padding:12px 14px;border-radius:14px;background:rgba(201,162,75,.12);border:1px solid rgba(201,162,75,.3);display:flex;justify-content:space-between;gap:12px;align-items:center"><div><small style="color:#a7b3a3">Rata-rata nilai semua peserta</small><div style="font:800 24px/1.1 \'Plus Jakarta Sans\',Inter,sans-serif;color:#e9cf86">' + (dt.avg || 0) + '</div></div>' + (dt.mine ? '<div style="text-align:right"><small style="color:#a7b3a3">Nilaimu</small><div style="font:800 24px/1.1 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc">' + dt.mine.score + '</div></div>' : '') + '</div>' : '') +
         '<div style="margin-top:8px">' + ((dt.top || []).length ? dt.top.map((r) => row(r, t.avg)).join('') : '<p class="snp-sub">Belum ada peserta.</p>') + '</div>' +
         (dt.mine && !inTop ? '<p class="snp-sub" style="margin-top:12px">Posisimu:</p>' + row(dt.mine, t.avg) : (!dt.mine ? '<p class="snp-sub" style="margin-top:12px">Kamu belum punya nilai di sini.</p>' : ''));
       bindX();
@@ -12955,6 +12960,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (!isPrem(me())) {
       if (it.type === 'tryout' && it.free === true) {
         if (!igOf(me())) { showToast('Isi username Instagram dulu untuk mengerjakan TryOut gratis.'); const e = $('snpIg'); if (e) { e.scrollIntoView({ behavior: 'smooth', block: 'center' }); e.focus(); } return; }
+        if (!igOkOf(me())) { showToast('Username Instagram-mu belum di-ACC admin. Tunggu persetujuan ya.'); return; }
       } else { showToast('Fitur ini khusus akun Premium.'); return; }
     }
     if (it.type === 'tryout') return openTryout(it);
@@ -14254,6 +14260,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   /* ---------- TryOut Gratis: follow Instagram + isi username, lalu kerjakan TryOut bertanda gratis ---------- */
   const IG_RE = /^[A-Za-z0-9._]{1,30}$/;
   const igOf = (u) => String((u && u.igUsername) || '').trim();
+  const igOkOf = (u) => !!u && u.igApproved === true;
   const freeItems = () => items().filter((i) => i.type === 'tryout' && i.free === true);
   const ACT = 'section-shortcut-btn shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-display font-extrabold inline-flex items-center gap-1.5 cursor-pointer bg-brand-green text-white shadow-sm';
   const IDLE = 'section-shortcut-btn shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer text-slate-600 hover:bg-white hover:text-brand-green';
@@ -14266,18 +14273,18 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     PAGES.forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
     host.classList.add('hidden');
     document.querySelectorAll('.section-shortcut-btn').forEach((b) => { const on = b.dataset.shortcut === 'freeto'; b.setAttribute('aria-selected', String(on)); b.className = on ? ACT : IDLE; });
-    document.querySelectorAll('.mobile-nav-page-btn').forEach((b) => { b.className = 'mobile-nav-page-btn flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-display font-bold text-slate-500 hover:text-brand-green cursor-pointer'; });
+    document.querySelectorAll('.mobile-nav-page-btn').forEach((b) => { b.className = b.dataset.shortcut === 'freeto' ? 'mobile-nav-page-btn flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-display font-extrabold text-brand-green cursor-pointer' : 'mobile-nav-page-btn flex-1 flex flex-col items-center gap-0.5 py-1 rounded-xl text-[10px] font-display font-bold text-slate-500 hover:text-brand-green cursor-pointer'; });
     const lbl = $('activeShortcutLabel'); if (lbl) lbl.textContent = 'Halaman Aktif: TryOut Gratis';
     freeHost.classList.remove('hidden');
     renderFree();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  function igForm(ig) {
+  function igForm(ig, ok) {
     return '<form onsubmit="return SNPremium.saveIg(event)" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">' +
       '<span style="font-weight:800;color:#e9cf86">@</span>' +
       '<input id="snpIg" maxlength="31" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="username Instagram kamu" value="' + esc(ig) + '" style="flex:1;min-width:190px;padding:11px 13px;border-radius:12px;border:1px solid rgba(201,162,75,.35);background:rgba(255,255,255,.06);color:#f6f0dc;font-size:16px;outline:none">' +
       '<button class="snp-btn" id="snpIgBtn" type="submit">' + (ig ? 'Perbarui' : 'Simpan') + '</button>' +
-      (ig ? '<span style="flex-basis:100%;font-size:12.5px;color:#7dd3a8">\u2713 Username tersimpan: @' + esc(ig) + '</span>' : '') + '</form>';
+      (ig ? (ok ? '<span style="flex-basis:100%;font-size:12.5px;color:#7dd3a8">\u2713 Username tersimpan: @' + esc(ig) + ' \u00b7 Sudah di-ACC admin, kamu bisa mengerjakan TryOut gratis.</span>' : '<span style="flex-basis:100%;font-size:12.5px;color:#fcd34d">\u23f3 Username tersimpan: @' + esc(ig) + ' \u00b7 Menunggu ACC admin. Pastikan kamu sudah follow Instagram StudyNotes.</span>') : '') + '</form>';
   }
   // Admin: tombol tambah TryOut langsung dari halaman TryOut Gratis (memakai editor TryOut yang sama dengan menu Premium).
   const admBtn = 'class="snp-btn" style="padding:9px 14px;font-size:12.5px"';
@@ -14290,10 +14297,12 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     '<button type="button" ' + admBtn + ' onclick="SNPremium.addFree(\'UTBK\',\'SMA\')">+ TryOut UTBK</button>' +
     '</div></div>';
   function freeCard(i) {
-    let c = card(i);
-    if (!isAdm(me())) return c;
+    const c = card(i);
     const b = 'class="snp-btn ghost" style="padding:6px 12px;font-size:12px"';
-    return c.replace(/<\/article>$/, '<div style="display:flex;gap:8px;margin-top:10px"><button type="button" ' + b + ' onclick="SNPremium.edit(\'' + esc(i.id) + '\')">Edit</button><button type="button" ' + b + ' onclick="SNPremium.del(\'' + esc(i.id) + '\')">Hapus</button></div></article>');
+    let extra = '';
+    if (Number(i.deadline) > 0) extra += '<button type="button" ' + b + ' onclick="SNPremium.board(\'' + esc(i.id) + '\')">Peringkat &amp; rata-rata</button>';
+    if (isAdm(me())) extra += '<button type="button" ' + b + ' onclick="SNPremium.edit(\'' + esc(i.id) + '\')">Edit</button><button type="button" ' + b + ' onclick="SNPremium.del(\'' + esc(i.id) + '\')">Hapus</button>';
+    return extra ? c.replace(/<\/article>$/, '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' + extra + '</div></article>') : c;
   }
   function renderFree() {
     const u = me(), ig = igOf(u), list = freeItems();
@@ -14304,10 +14313,10 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (!u) {
       h += '<div class="snp-empty" style="margin-top:16px">Masuk atau daftar akun dulu untuk membuka TryOut gratis.<div style="margin-top:12px"><button class="snp-btn" onclick="openAuthModal(\'register\')">Daftar / Masuk</button></div></div>';
     } else {
-      h += (isAdm(u) ? admBar : '') + '<h2 class="snp-h2">1. Isi username Instagram</h2><p class="snp-sub">Follow ' + offTxt + ' dulu, lalu tulis username Instagram-mu. Admin mencocokkannya dengan daftar follower.</p>' + igForm(ig) +
+      h += (isAdm(u) ? admBar : '') + '<h2 class="snp-h2">1. Isi username Instagram</h2><p class="snp-sub">Follow ' + offTxt + ' dulu, lalu tulis username Instagram-mu. Admin mencocokkannya dengan daftar follower, lalu memberi ACC supaya kamu bisa mengerjakan.</p>' + igForm(ig, igOkOf(u)) +
         '<h2 class="snp-h2" style="margin-top:28px">2. Pilih TryOut gratis</h2>' +
         '<div class="snp-grid">' + (list.length ? list.map(freeCard).join('') : '<div class="snp-empty">Belum ada TryOut gratis. Pantau terus ya, admin akan menambahkannya.</div>') + '</div>';
-      if (isAdm(u)) h += '<div style="margin-top:26px"><button class="snp-btn ghost" onclick="SNPremium.igList()">Lihat daftar username Instagram (admin)</button></div>';
+      if (isAdm(u)) h += '<div style="margin-top:26px"><button class="snp-btn ghost" onclick="SNPremium.igList()">Kelola ACC username Instagram (admin)</button></div>';
     }
     freeHost.innerHTML = '<div class="snp-wrap">' + h + '</div>';
     if (window.lucide) lucide.createIcons();
@@ -14320,29 +14329,52 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
     try {
       const r = await api({ tryout: 'ig', username: v });
-      const u = me(); if (u) u.igUsername = r.igUsername || v.toLowerCase();
-      showToast('Username Instagram tersimpan.');
+      const u = me(); if (u) { u.igUsername = r.igUsername || v.toLowerCase(); u.igApproved = r.igApproved === true; }
+      showToast(r.igApproved === true ? 'Username Instagram tersimpan.' : 'Username tersimpan. Tunggu ACC admin ya.');
     } catch (e) { showToast((e && e.message) || 'Gagal menyimpan username.'); }
     renderFree();
     return false;
   }
   async function igList() {
     const el = overlay('', 'wide light'); const box = el.firstChild; el.lock = true;
-    const top = '<div class="snx-top"><h3 style="font-weight:800;font-size:16px">Username Instagram pendaftar TryOut Gratis</h3><button type="button" class="snx-btn" id="snxC">Tutup</button></div>';
-    box.innerHTML = top + '<p style="font-size:13px;margin-top:10px">Memuat...</p>';
+    const top = '<div class="snx-top"><h3 style="font-weight:800;font-size:16px">ACC TryOut Gratis (username Instagram)</h3><button type="button" class="snx-btn" id="snxC">Tutup</button></div>';
+    let rows = [], filter = 'wait';
     const bindC = () => { const c = box.querySelector('#snxC'); if (c) c.onclick = () => el.close(); };
-    bindC();
-    try {
-      const d = await api({ tryout: 'iglist' }), rows = d.users || [];
-      box.innerHTML = top + '<p style="font-size:12.5px;margin:10px 0">' + rows.length + ' username. Cocokkan dengan daftar follower Instagram.</p>' +
-        (rows.length ? '<div style="overflow-x:auto"><table style="width:100%;font-size:12.5px;border-collapse:collapse"><tr style="text-align:left;color:#64748b"><th>Instagram</th><th>Nama</th><th>Email</th><th>Diisi</th></tr>' +
-          rows.map((r) => '<tr style="border-top:1px solid #e2e8f0"><td style="padding:5px 8px 5px 0"><a href="https://instagram.com/' + esc(r.igUsername) + '" target="_blank" rel="noopener" style="color:#15803d;font-weight:700">@' + esc(r.igUsername) + '</a></td><td>' + esc(r.name || '-') + '</td><td>' + esc(r.email) + '</td><td>' + (r.igSavedAt ? esc(fmtDT(r.igSavedAt)) : '-') + '</td></tr>').join('') + '</table></div>' : '<p style="font-size:13px">Belum ada yang mengisi.</p>');
+    box.innerHTML = top + '<p style="font-size:13px;margin-top:10px">Memuat...</p>'; bindC();
+    const act = async (keys, approve) => {
+      try {
+        const r = await api({ tryout: 'igapprove', emails: keys, approve });
+        const set = new Set(keys); rows.forEach((x) => { if (set.has(x.key)) x.igApproved = approve; });
+        showToast(approve ? (r.count || 0) + ' akun di-ACC.' : 'ACC dicabut.');
+      } catch (e) { showToast((e && e.message) || 'Gagal memproses ACC.'); }
+      draw();
+    };
+    function draw() {
+      const wait = rows.filter((r) => !r.igApproved), okN = rows.length - wait.length;
+      const list = filter === 'wait' ? wait : filter === 'ok' ? rows.filter((r) => r.igApproved) : rows;
+      const tabBtn = (id, label) => '<button type="button" class="snx-btn" style="' + (filter === id ? 'background:#15803d;color:#fff' : '') + '" data-f="' + id + '">' + label + '</button>';
+      box.innerHTML = top +
+        '<p style="font-size:12.5px;margin:10px 0">Cocokkan username dengan daftar follower Instagram, lalu ACC supaya akun itu bisa mengerjakan TryOut gratis.</p>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">' + tabBtn('wait', 'Menunggu (' + wait.length + ')') + tabBtn('ok', 'Di-ACC (' + okN + ')') + tabBtn('all', 'Semua (' + rows.length + ')') +
+        (wait.length ? '<button type="button" class="snx-btn" id="snxAll" style="margin-left:auto;background:#15803d;color:#fff">ACC semua yang menunggu (' + wait.length + ')</button>' : '') + '</div>' +
+        (list.length ? '<div style="overflow-x:auto"><table style="width:100%;font-size:12.5px;border-collapse:collapse"><tr style="text-align:left;color:#64748b"><th>Instagram</th><th>Nama</th><th>Email</th><th>Diisi</th><th>Status</th><th></th></tr>' +
+          list.map((r) => '<tr style="border-top:1px solid #e2e8f0"><td style="padding:6px 8px 6px 0"><a href="https://instagram.com/' + esc(r.igUsername) + '" target="_blank" rel="noopener" style="color:#15803d;font-weight:700">@' + esc(r.igUsername) + '</a></td><td>' + esc(r.name || '-') + '</td><td>' + esc(r.email) + '</td><td>' + (r.igSavedAt ? esc(fmtDT(r.igSavedAt)) : '-') + '</td><td>' + (r.igApproved ? '<b style="color:#15803d">Di-ACC</b>' : '<b style="color:#b45309">Menunggu</b>') + '</td><td><button type="button" class="snx-btn" data-k="' + esc(r.key) + '" data-v="' + (r.igApproved ? '0' : '1') + '">' + (r.igApproved ? 'Cabut' : 'ACC') + '</button></td></tr>').join('') + '</table></div>'
+          : '<p style="font-size:13px">' + (filter === 'wait' ? 'Tidak ada yang menunggu ACC.' : 'Belum ada data.') + '</p>');
       bindC();
-    } catch (e) { box.innerHTML = top + '<p style="font-size:13px;margin-top:10px;color:#be123c">' + esc((e && e.message) || 'Gagal memuat.') + '</p>'; bindC(); }
+      box.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { filter = b.dataset.f; draw(); });
+      box.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => { b.disabled = true; act([b.dataset.k], b.dataset.v === '1'); });
+      const all = box.querySelector('#snxAll'); if (all) all.onclick = () => { all.disabled = true; act(wait.map((r) => r.key), true); };
+    }
+    try { const d = await api({ tryout: 'iglist' }); rows = d.users || []; draw(); }
+    catch (e) { box.innerHTML = top + '<p style="font-size:13px;margin-top:10px;color:#be123c">' + esc((e && e.message) || 'Gagal memuat.') + '</p>'; bindC(); }
+  }
+  async function openBoardById(id) {
+    const it = items().find((x) => x.id === id); if (!it) return;
+    openBoard(it, (it.subtests || []).filter((q) => (q.questions || []).length));
   }
 
   window.SNPremium = {
-    saveIg, igList,
+    saveIg, igList, board: openBoardById,
     refresh,
     buy,
     open: openItem,
