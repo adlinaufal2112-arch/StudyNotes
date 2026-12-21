@@ -61,6 +61,7 @@ module.exports = async (req, res) => {
       if (tryoutAction === 'unlock') return await withTimeout(T.unlock(user, tb, res), 55000, 'tryout-unlock');
       if (tryoutAction === 'submit') return await withTimeout(T.submit(user, tb, res), 25000, 'tryout-submit');
       if (tryoutAction === 'result') return await withTimeout(T.myResult(user, tb, res), 55000, 'tryout-result');
+      if (tryoutAction === 'cert') return await withTimeout(T.cert(user, tb, res), 55000, 'tryout-cert');
       if (tryoutAction === 'board') return await withTimeout(T.board(user, tb, res), 55000, 'tryout-board');
       if (tryoutAction === 'admin') return await withTimeout(T.adminSummary(user, tb, res), 55000, 'tryout-admin');
       return res.status(400).json({ error: 'Aksi TryOut tidak dikenal.' });
