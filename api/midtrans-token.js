@@ -33,6 +33,12 @@ module.exports = async (req, res) => {
   const lap = (name) => { step = name; console.log('[midtrans-token] tahap=' + name + ' t=' + (Date.now() - t0) + 'ms'); };
 
   try {
+    // Cek keaslian sertifikat TryOut: publik (tanpa login), dibatasi per IP. Isinya tidak memuat email atau akun Instagram.
+    const pub = S.readBody(req);
+    if (String(pub.tryout || '') === 'certverify') {
+      if (S.limited('certverify:' + S.clientIp(req), 15)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
+      return await withTimeout(T.certVerify(pub, res), 20000, 'tryout-certverify');
+    }
     lap('auth');
     const user = await withTimeout(S.authUser(req), 15000, 'auth');
     if (!user || user.anonymous || !user.email) return res.status(401).json({ error: 'Silakan masuk dulu untuk membayar.' });
