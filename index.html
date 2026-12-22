@@ -12352,7 +12352,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     return '<article class="snp-card"><div><span class="snp-chip">' + esc(jn(i)) + '</span><span class="snp-chip">' + esc(i.subject || '-') + '</span>' + (i.type === 'soal' && i.category ? '<span class="snp-chip">' + esc(i.category) + '</span>' : '') + (i.type === 'soal' ? '<span class="snp-chip">Kode ' + esc(codeOf(i)) + '</span>' : '') + (lock ? '<span class="snp-chip">Terkunci, dibuka dalam ' + leftTxt(tryOpen(i) - nowMs()) + '</span>' : (dl ? '<span class="snp-chip">' + (shut ? 'Ditutup' : 'Sisa ' + leftTxt(dl - nowMs())) + '</span>' : '')) + runChip + '</div>' +
       '<h3>' + esc(i.title) + '</h3><p>' + esc(i.desc || '') + '</p>' +
       '<div class="snp-meta"><span>' + esc(meta) + (best != null ? (meta ? ', ' : '') + 'skor terbaik ' + best : '') + '</span>' +
-      '<button class="snp-btn" style="padding:8px 14px;font-size:12px" onclick="SNPremium.open(\'' + esc(i.id) + '\')">' + (lock ? 'Terkunci' : (run.length ? 'Lanjutkan' : (legacyQ ? 'Kerjakan' : (shut ? 'Hasil / Susulan' : TYPES[i.type].cta)))) + '</button>' + (legacyQ && i.file ? '<button class="snp-btn ghost" style="padding:8px 14px;font-size:12px" onclick="SNPremium.open(\'' + esc(i.id) + '\', true)">PDF</button>' : '') + (i.type === 'tryout' && dl && !lock ? '<button class="snp-btn ghost" style="padding:8px 14px;font-size:12px" onclick="SNPremium.board(\'' + esc(i.id) + '\')">🏆 Top 10</button>' : '') + '</div></article>';
+      '<button class="snp-btn" style="padding:8px 14px;font-size:12px" onclick="SNPremium.open(\'' + esc(i.id) + '\')">' + (lock ? 'Terkunci' : (run.length ? 'Lanjutkan' : (legacyQ ? 'Kerjakan' : (shut ? 'Hasil / Susulan' : TYPES[i.type].cta)))) + '</button>' + (legacyQ && i.file ? '<button class="snp-btn ghost" style="padding:8px 14px;font-size:12px" onclick="SNPremium.open(\'' + esc(i.id) + '\', true)">PDF</button>' : '') + (i.type === 'tryout' && i.free !== true && dl && !lock ? '<button class="snp-btn ghost" style="padding:8px 14px;font-size:12px" onclick="SNPremium.board(\'' + esc(i.id) + '\')">🏆 Top 10</button>' : '') + '</div></article>';
   }
 
   /* ---------- Skor ---------- */
@@ -12752,11 +12752,6 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     }
     draw();
   }
-  // Buka papan Top 10 langsung dari kartu (tanpa masuk ke TryOut dulu).
-  function openBoardById(id) {
-    const it = items().find((x) => x.id === id); if (!it || it.type !== 'tryout') return;
-    openBoard(it, (it.subtests || []).filter((s) => (s.questions || []).length));
-  }
   /* ---------- Sertifikat hasil TryOut: PDF dibuat di browser dengan pdf-lib + qrcode-generator ---------- */
   async function certPdf(c) {
     const L = PDFLib, rgb = L.rgb, W = 595.28, H = 841.89;
@@ -12860,7 +12855,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       if (!window.PDFLib || typeof qrcode !== 'function') throw new Error('Pustaka PDF belum termuat. Muat ulang halaman lalu coba lagi.');
       const d = await api({ tryout: 'cert', itemId: it.id });
       if (!d || d.status !== 'final' || !d.cert) throw new Error('Sertifikat tersedia setelah tenggat TryOut selesai dan nilai sudah final.');
-      const c = Object.assign({}, d.cert, { verifyUrl: location.origin + '/?sertifikat=' + encodeURIComponent(d.cert.number) });
+      const c = Object.assign({}, d.cert, { verifyUrl: location.origin + '/?sertifikat=' + encodeURIComponent(d.cert.number) + '&k=' + encodeURIComponent(d.cert.key || '') });
       const bytes = await certPdf(c);
       const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
       const a = document.createElement('a'); a.href = url; a.download = 'Sertifikat-' + String(c.number) + '.pdf';
@@ -12869,6 +12864,39 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       showToast('Sertifikat berhasil diunduh.');
     } catch (e) { showToast((e && e.message) || 'Gagal membuat sertifikat.'); }
     finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
+  }
+  /* ---------- Cek keaslian sertifikat (publik, dibuka dari QR di sertifikat: /?sertifikat=NOMOR&k=KODE) ---------- */
+  async function verifyCert(number, key) {
+    const el = overlay('', '');
+    const box = el.firstChild;
+    // Cadangan bila CSS Premium belum terpasang: pastikan tampil sebagai kotak di tengah layar.
+    if (getComputedStyle(el).position !== 'fixed') {
+      Object.assign(el.style, { position: 'fixed', inset: '0', zIndex: '1000', background: 'rgba(3,10,7,.86)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '12px' });
+      Object.assign(box.style, { width: '100%', maxWidth: '520px', maxHeight: '94vh', overflow: 'auto', borderRadius: '24px', padding: '20px', background: '#0c1d15', color: '#e9e4d2', border: '1px solid rgba(201,162,75,.3)', boxSizing: 'border-box' });
+    }
+    el.onclose = () => { try { history.replaceState(null, '', location.pathname); } catch (e) {} };
+    const head = '<div style="display:flex;justify-content:space-between;gap:10px"><div><span class="snp-chip">Cek Keaslian</span><h3 style="font:800 17px/1.35 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc;margin-top:8px">Sertifikat Hasil TryOut StudyNotes</h3></div><button id="snpX" aria-label="Tutup" style="background:none;border:0;color:#a7b3a3;font-size:24px;cursor:pointer;align-self:flex-start">×</button></div>';
+    const bindX = () => { const x = box.querySelector('#snpX'); if (x) x.onclick = () => el.close(); };
+    box.innerHTML = head + '<p class="snp-sub" style="margin-top:14px">Memeriksa sertifikat...</p>'; bindX();
+    let d = null, msg = '';
+    try {
+      const r = await fetch('/api/midtrans-token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tryout: 'certverify', number: String(number || ''), key: String(key || '') }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j && j.valid && j.cert) d = j; else msg = (j && j.error) || 'Sertifikat tidak dapat diverifikasi.';
+    } catch (e) { msg = 'Tidak dapat terhubung ke server. Periksa koneksi internet lalu coba lagi.'; }
+    if (!d) {
+      box.innerHTML = head + '<div style="margin-top:16px;padding:14px 16px;border-radius:16px;border:1px solid rgba(244,63,94,.45);background:rgba(244,63,94,.12)"><b style="color:#fda4af">✕ Tidak dapat diverifikasi</b><p class="snp-sub" style="margin-top:6px">' + esc(msg) + '</p></div><p class="snp-sub" style="margin-top:12px">Pastikan kamu memindai QR dari sertifikat asli yang diunduh langsung dari StudyNotes.</p>';
+      bindX(); return;
+    }
+    const c = d.cert, row = (k, v) => '<div style="display:flex;gap:12px;padding:8px 0;border-bottom:1px solid rgba(201,162,75,.14)"><div style="flex:0 0 118px;color:#a7b3a3;font-size:12.5px">' + k + '</div><div style="flex:1;color:#f6f0dc;font-size:13.5px;font-weight:600;word-break:break-word">' + v + '</div></div>';
+    box.innerHTML = head +
+      '<div style="margin-top:16px;padding:14px 16px;border-radius:16px;border:1px solid rgba(52,211,153,.45);background:rgba(52,211,153,.12)"><b style="color:#6ee7b7">✓ Sertifikat asli</b><p class="snp-sub" style="margin-top:6px">Terdaftar di StudyNotes dan datanya cocok dengan catatan kami.</p></div>' +
+      '<div style="margin-top:8px">' +
+      row('Nomor', esc(d.number)) + row('Nama peserta', esc(c.name)) + row('Nama TryOut', esc(c.title)) + row('Jenis', esc(c.kind)) + row('Pelaksanaan', esc(c.tanggal)) +
+      row('Nilai gabungan', esc(c.total) + ' (' + esc(c.totalKat) + ')') + row('Rata-rata peserta', esc(c.avgAll)) +
+      row('Peringkat', c.rank ? esc(c.rank) + ' dari ' + esc(c.participants) + ' peserta' : 'Tidak masuk peringkat') + row('Diterbitkan', esc(c.issued)) + '</div>' +
+      '<p class="snp-sub" style="margin-top:14px;font-size:11.5px">Sertifikat ini diterbitkan oleh StudyNotes untuk simulasi TryOut. Bukan dokumen resmi pemerintah, panitia SNPMB/UTBK, atau satuan pendidikan.</p>';
+    bindX();
   }
   async function openTryoutDL(it) {
     const subs = (it.subtests || []).filter((s) => (s.questions || []).length);
@@ -14509,7 +14537,6 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     setSubj(v) { S.subj = v; renderGrid(false); },
     tryStat(v) { S.tryStat = v; renderGrid(false); },
     planForm(id) { planFormOpen(id); },
-    board: openBoardById,
     addFree(cat, j) { tryoutEditor(null, cat, j, null, true); },
     add(type, cat, j) { if (type === 'tryout') tryoutEditor(null, cat, j); else fileItemForm(type, null); },
     edit(id) { const it = (window.PREMIUM_ITEMS || []).find((x) => x.id === id); if (!it) return; if (it.type === 'tryout') tryoutEditor(it); else fileItemForm(it.type, it); },
@@ -14521,6 +14548,12 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     coin() { coinModal(); },
     knowledgeSync, knSend, knChip, knDraft, knReset, knAdd, knDel, knPick, knClearImg, knView, knField, knOpen, knFilter, knLike, knCm, knCmSend, knCmDraft, knCmDel
   };
+
+  // Dibuka dari QR sertifikat: tampilkan hasil cek keaslian walau pengunjung belum masuk.
+  try {
+    const qs = new URLSearchParams(location.search), nomorSert = qs.get('sertifikat');
+    if (nomorSert) setTimeout(() => verifyCert(nomorSert, qs.get('k') || ''), 600);
+  } catch (e) {}
   function planFormOpen(id) { planForm(id ? plans().find((x) => x.id === id) : null); }
   if (window.lucide) lucide.createIcons();
 })();
