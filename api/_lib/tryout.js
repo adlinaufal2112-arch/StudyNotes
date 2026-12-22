@@ -9,6 +9,7 @@
 //     Hasil final tidak berubah lagi (idempoten) kecuali admin menekan "Hitung ulang".
 //  3. Tenggat dicek memakai jam SERVER, bukan jam perangkat member.
 const S = require('./server');
+const nodeCrypto = require('crypto');
 
 const GRACE_MS = 120000; // toleransi jaringan untuk jawaban yang dikirim otomatis tepat saat tenggat
 const subs = () => S.db().collection('private_tryout_subs');
@@ -438,23 +439,32 @@ const fmtTgl = (ms) => { const d = wibDate(ms); return d.getUTCDate() + ' ' + BU
 const kategoriOf = (sc) => (sc >= 650 ? 'Sangat Baik' : sc >= 550 ? 'Baik' : sc >= 450 ? 'Cukup' : 'Perlu Ditingkatkan');
 
 // Nomor urut per TryOut dan tetap sama bila sertifikat diunduh ulang: SN-<TKA|UTBK>-<yymmdd tenggat WIB>-<0001>.
+// Tiap sertifikat juga punya kode verifikasi acak (key) yang ikut di QR. Nomor berurutan mudah ditebak, jadi
+// halaman cek keaslian hanya menjawab bila nomor DAN key cocok.
+const newKey = () => nodeCrypto.randomBytes(8).toString('hex');
 async function certNumber(itemId, it, email) {
   const ref = certs().doc(keyOf(itemId, 'cert', email));
   const had = await ref.get();
-  if (had.exists) return had.data().number;
+  if (had.exists) {
+    const d = had.data();
+    if (d.key) return { number: d.number, key: d.key, issuedAt: Number(d.issuedAt || Date.now()) };
+    const key = newKey(); await ref.set({ key }, { merge: true });
+    return { number: d.number, key, issuedAt: Number(d.issuedAt || Date.now()) };
+  }
   const cref = certCount().doc(String(itemId).replace(/\//g, '_'));
-  const d = wibDate(it.deadline);
-  const ymd = String(d.getUTCFullYear()).slice(2) + String(d.getUTCMonth() + 1).padStart(2, '0') + String(d.getUTCDate()).padStart(2, '0');
+  const d0 = wibDate(it.deadline);
+  const ymd = String(d0.getUTCFullYear()).slice(2) + String(d0.getUTCMonth() + 1).padStart(2, '0') + String(d0.getUTCDate()).padStart(2, '0');
   const kind = it.category === 'UTBK' ? 'UTBK' : 'TKA';
   return S.db().runTransaction(async (t) => {
     const again = await t.get(ref);
-    if (again.exists) return again.data().number;
+    if (again.exists) { const d = again.data(); return { number: d.number, key: d.key || '', issuedAt: Number(d.issuedAt || Date.now()) }; }
     const c = await t.get(cref);
     const n = (c.exists ? Number(c.data().n || 0) : 0) + 1;
     const number = 'SN-' + kind + '-' + ymd + '-' + String(n).padStart(4, '0');
+    const key = newKey(), issuedAt = Date.now();
     t.set(cref, { n });
-    t.set(ref, { itemId, email, number, seq: n, issuedAt: Date.now() });
-    return number;
+    t.set(ref, { itemId, email, number, key, seq: n, issuedAt });
+    return { number, key, issuedAt };
   });
 }
 
@@ -489,16 +499,30 @@ async function cert(user, body, res) {
   const anyLate = rows.some((r) => r.late);
   const total = Math.round(rows.reduce((a, r) => a + r.score, 0) / rows.length);
   const avgAll = overall.length ? Math.round(overall.reduce((a, r) => a + r.score, 0) / overall.length) : total;
-  const number = await certNumber(itemId, it, email);
+  const cn = await certNumber(itemId, it, email);
+  const number = cn.number;
   const openAt = Number(it.openAt || 0);
   const tanggal = openAt && fmtTgl(openAt) !== fmtTgl(deadline) ? fmtTgl(openAt) + ' s.d. ' + fmtTgl(deadline) : fmtTgl(deadline);
   const kind = it.category === 'UTBK' ? 'UTBK-SNBT' : 'TKA ' + (it.jenjang === 'SMP' || it.level === 'SMP' ? 'SMP' : 'SMA');
   const ig = String(u.igUsername || '').trim();
   const nm = String(u.name || (all.find((r) => r.email === email) || lateRows[0] || {}).name || email.split('@')[0]).slice(0, 80);
-  return res.status(200).json({
-    status: 'final',
-    cert: { number, name: nm, ig: ig ? '@' + ig : '', title: String(it.title || 'TryOut'), kind, tanggal, issued: fmtTgl(Date.now()), participants: overall.length, avgAll, total, totalKat: kategoriOf(total), rank: !anyLate && meRank ? meRank.pos : null, late: anyLate, rows }
-  });
+  const out = { number, key: cn.key, name: nm, ig: ig ? '@' + ig : '', title: String(it.title || 'TryOut'), kind, tanggal, issued: fmtTgl(cn.issuedAt), participants: overall.length, avgAll, total, totalKat: kategoriOf(total), rank: !anyLate && meRank ? meRank.pos : null, late: anyLate, rows };
+  // Ringkasan untuk halaman cek keaslian (tanpa email dan username Instagram). Diperbarui tiap unduh agar sama dengan PDF terbaru.
+  await certs().doc(keyOf(itemId, 'cert', email)).set({ snap: { name: out.name, title: out.title, kind: out.kind, tanggal: out.tanggal, issued: out.issued, participants: out.participants, avgAll: out.avgAll, total: out.total, totalKat: out.totalKat, rank: out.rank, late: out.late, subtests: rows.length } }, { merge: true });
+  return res.status(200).json({ status: 'final', cert: out });
 }
 
-module.exports = { cert, saveIg, igList, igApprove, unlock, submit, myResult, board, adminSummary, finalize, calibrate, toScale, isCorrect, GRACE_MS };
+// Cek keaslian sertifikat (publik, tanpa login). Hanya menjawab bila nomor dan key cocok; selain itu jawabannya sama saja.
+const sameKey = (a, b) => typeof a === 'string' && a.length === b.length && nodeCrypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+async function certVerify(body, res) {
+  const number = String(body.number || '').trim().toUpperCase().slice(0, 40);
+  const key = String(body.key || '').trim().toLowerCase().slice(0, 64);
+  const notFound = () => res.status(404).json({ valid: false, error: 'Sertifikat tidak ditemukan atau kode verifikasinya tidak cocok.' });
+  if (!/^SN-(TKA|UTBK)-\d{6}-\d{4}$/.test(number) || !/^[a-f0-9]{16}$/.test(key)) return notFound();
+  const q = await certs().where('number', '==', number).get();
+  const hit = q.docs.map((d) => d.data()).find((d) => d.snap && sameKey(d.key, key));
+  if (!hit) return notFound();
+  return res.status(200).json({ valid: true, number, cert: hit.snap });
+}
+
+module.exports = { cert, certVerify, saveIg, igList, igApprove, unlock, submit, myResult, board, adminSummary, finalize, calibrate, toScale, isCorrect, GRACE_MS };
