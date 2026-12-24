@@ -12038,6 +12038,16 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 .snp-card p{font-size:12.5px;line-height:1.55;color:#a7b3a3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .snp-chip{display:inline-block;padding:2px 10px;border-radius:99px;font:700 11px "Plus Jakarta Sans",Inter,sans-serif;background:rgba(201,162,75,.14);color:#e9cf86;margin-right:6px}
 .snp-meta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:10px;font-size:12px;color:#8fa08b}
+.snp-quick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:14px}
+.snp-q{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:16px;border-radius:18px;border:1px solid rgba(201,162,75,.2);background:rgba(255,255,255,.035);color:#f6f0dc;text-align:left;cursor:pointer;transition:transform .15s,border-color .15s,background .15s}
+.snp-q:hover{transform:translateY(-2px);border-color:rgba(201,162,75,.5);background:rgba(201,162,75,.08)}
+.snp-qi{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#f6e4a6,#c9a24b);color:#2a1d02;margin-bottom:8px}
+.snp-qi i{width:18px;height:18px}
+.snp-q b{font:800 14px "Plus Jakarta Sans",Inter,sans-serif}
+.snp-q small{font-size:12px;color:#a7b3a3}
+.snp-q .kn-dot{position:absolute;top:12px;right:12px}
+.snp-sec{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:30px}
+.snp-sec .snp-h2{margin:0}
 .snp-stats{display:flex;gap:22px;flex-wrap:wrap;margin-top:20px}
 .snp-stats div{font-size:12.5px;color:#a7b3a3}.snp-stats b{display:block;font:400 28px "Instrument Serif",Georgia,serif;color:#f6f0dc}
 .snp-empty{grid-column:1/-1;padding:34px;text-align:center;border-radius:20px;border:1px dashed rgba(201,162,75,.3);color:#a7b3a3;font-size:13px}
@@ -12162,9 +12172,9 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   const notFree = (i) => !(i && i.type === 'tryout' && i.free === true);
   const fmtDate = (ms) => new Date(ms).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; } };
-  const TABS = [['soal', 'Bank Soal', 'library'], ['tka', 'TryOut TKA', 'timer'], ['utbk', 'TryOut UTBK', 'timer'], ['video', 'Video Belajar', 'circle-play'], ['knowledge', 'KNOWLEDGE', 'newspaper']];
+  const TABS = [['beranda', 'Beranda', 'home'], ['soal', 'Bank Soal', 'library'], ['tka', 'TryOut TKA', 'timer'], ['utbk', 'TryOut UTBK', 'timer'], ['video', 'Video Belajar', 'circle-play'], ['knowledge', 'KNOWLEDGE', 'newspaper']];
   const tabType = (k) => (k === 'tka' || k === 'utbk' ? 'tryout' : k);
-  const S = { knPrev: 0, tab: 'soal', q: '', subj: 'ALL', buying: false, adm: 'soal', tryStat: 'ongoing', admCat: 'ALL', admJn: 'ALL', code: '', jn: 'SMA' };
+  const S = { knPrev: 0, tab: 'beranda', q: '', subj: 'ALL', buying: false, adm: 'soal', tryStat: 'ongoing', admCat: 'ALL', admJn: 'ALL', code: '', jn: 'SMA' };
   try { if (localStorage.getItem('sn_prem_jn') === 'SMP') S.jn = 'SMP'; } catch (e) {}
   // Jenjang item: field `jenjang`; item lama dibaca dari `level` (SMP) selain itu dianggap SMA.
   const jn = (i) => (i && (i.jenjang === 'SMP' || i.jenjang === 'SMA') ? i.jenjang : (i && i.level === 'SMP' ? 'SMP' : 'SMA'));
@@ -12266,6 +12276,35 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       }).join('') + '</div>';
   }
 
+  /* ---------- Beranda Premium: pintasan, lanjutkan mengerjakan, TryOut berlangsung/akan datang, konten terbaru ---------- */
+  function berandaHtml(u) {
+    const all = items().filter((i) => jn(i) === S.jn && notFree(i));
+    const tries = all.filter((i) => i.type === 'tryout');
+    const live = tries.filter((i) => !isLocked(i) && runLive(i.id + ':').length);
+    const liveIds = new Set(live.map((i) => i.id));
+    const shut = (i) => tryDL(i) && nowMs() >= tryDL(i);
+    const ongoing = tries.filter((i) => !isLocked(i) && !shut(i) && !liveIds.has(i.id)).sort((a, b) => (tryDL(a) || 9e15) - (tryDL(b) || 9e15)).slice(0, 3);
+    const upcoming = tries.filter((i) => isLocked(i)).sort((a, b) => tryOpen(a) - tryOpen(b)).slice(0, 2);
+    const latest = all.filter((i) => i.type !== 'tryout').sort((a, b) => Number(b.updatedAtMs || 0) - Number(a.updatedAtMs || 0)).slice(0, 4);
+    const cnt = (f) => all.filter(f).length, kn = knUnseen();
+    const quick = [
+      ['soal', 'Bank Soal', 'library', cnt((i) => i.type === 'soal') + ' paket'],
+      ['tka', 'TryOut TKA', 'timer', cnt((i) => i.type === 'tryout' && i.category === 'TKA') + ' TryOut'],
+      ['utbk', 'TryOut UTBK', 'timer', cnt((i) => i.type === 'tryout' && i.category === 'UTBK') + ' TryOut'],
+      ['video', 'Video Belajar', 'circle-play', cnt((i) => i.type === 'video') + ' video'],
+      ['knowledge', 'KNOWLEDGE', 'newspaper', kn > 0 ? kn + ' info baru' : 'Berita & info']
+    ].filter((q) => !(q[0] === 'utbk' && S.jn === 'SMP'));
+    const sec = (title, tab, list, empty) => '<div class="snp-sec"><h2 class="snp-h2">' + title + '</h2>' + (tab ? '<button type="button" class="snp-btn ghost snp-sm" onclick="SNPremium.tab(\'' + tab + '\')">Lihat semua</button>' : '') + '</div>' +
+      (list.length ? '<div class="snp-grid">' + list.map(card).join('') + '</div>' : (empty ? '<div class="snp-empty" style="margin-top:12px">' + empty + '</div>' : ''));
+    const tryTab = tries.some((i) => i.category === 'UTBK') && S.jn === 'SMA' && !tries.some((i) => i.category === 'TKA') ? 'utbk' : 'tka';
+    return '<h2 class="snp-h2" style="margin-top:26px">Mau belajar apa hari ini?</h2><div class="snp-quick">' + quick.map((q) =>
+      '<button type="button" class="snp-q" onclick="SNPremium.tab(\'' + q[0] + '\')"><span class="snp-qi"><i data-lucide="' + q[2] + '"></i></span><b>' + q[1] + '</b><small>' + q[3] + '</small>' + (q[0] === 'knowledge' && kn > 0 ? '<span class="kn-dot">' + kn + '</span>' : '') + '</button>').join('') + '</div>' +
+      (live.length ? sec('Lanjutkan mengerjakan', tryTab, live, '') : '') +
+      sec('TryOut sedang berlangsung', tryTab, ongoing, 'Belum ada TryOut yang sedang berlangsung untuk ' + S.jn + '.') +
+      (upcoming.length ? sec('TryOut akan datang', tryTab, upcoming, '') : '') +
+      sec('Baru ditambahkan', 'soal', latest, 'Belum ada Bank Soal atau video untuk ' + S.jn + '. Konten baru ditambahkan admin secara berkala.');
+  }
+
   function member(u) {
     const adm = isAdm(u);
     const until = Number(u.premiumUntil || 0);
@@ -12274,17 +12313,17 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     return '<section class="snp-hero"><div class="snp-crown"><i data-lucide="crown" class="w-5 h-5"></i></div>' +
       '<h1 class="snp-serif">Selamat belajar, ' + esc(String(u.name || '').split(' ')[0]) + '.</h1><p>' + esc(status) + '</p>' +
       '<div class="snp-coin"><span class="snp-coinbal"><i data-lucide="coins" class="w-4 h-4"></i><b>' + coinsOf(u) + '</b> COIN</span><button type="button" class="snp-btn ghost snp-sm" onclick="SNPremium.coin()">Beli COIN</button><span class="snp-sub">1 COIN = ' + formatRupiah(COIN_PRICE) + '. ' + UNLOCK_COST + ' COIN membuka satu TryOut yang sudah lewat tenggat.</span></div>' +
-      '<div class="snp-stats">' + Object.keys(TYPES).map((t) => '<div><b>' + cnt(t) + '</b>' + TYPES[t].label + '</div>').join('') + '</div>' +
+      (S.tab === 'beranda' ? '' : '<div class="snp-stats">' + Object.keys(TYPES).map((t) => '<div><b>' + cnt(t) + '</b>' + TYPES[t].label + '</div>').join('') + '</div>') +
       '<div class="snp-jn" role="group" aria-label="Pilih jenjang">' + ['SMP', 'SMA'].map((j) => '<button type="button" aria-pressed="' + (S.jn === j) + '" onclick="SNPremium.jn(\'' + j + '\')">' + j + '</button>').join('') + '</div>' +
       (adm ? '<div style="margin-top:18px"><button class="snp-btn ghost" onclick="openAdminDashboard();switchAdminTab(\'premium\')">Kelola Premium</button></div>' : '') +
       '</section>' +
       '<div class="snp-tabs" role="tablist" aria-label="Konten premium">' + tabsFor().map((t) =>
         '<button class="snp-tab" role="tab" aria-selected="' + (S.tab === t[0]) + '" onclick="SNPremium.tab(\'' + t[0] + '\')"><i data-lucide="' + t[2] + '"></i>' + t[1] + (t[0] === 'knowledge' ? knDotHtml() : '') + '</button>').join('') + '</div>' +
-      (S.tab === 'knowledge' ? knowledgeHtml() : S.tab === 'soal'
+      (S.tab === 'beranda' ? berandaHtml(u) : S.tab === 'knowledge' ? knowledgeHtml() : S.tab === 'soal'
         ? '<div class="snp-tools"><input class="snp-in" type="search" id="snpQ" placeholder="Cari materi, judul, atau kode (contoh: BS-MTK-01)" value="' + esc(S.code) + '" oninput="SNPremium.setCode(this.value)" autocomplete="off" spellcheck="false" aria-label="Cari Bank Soal"><button type="button" class="snp-btn" style="flex:0 0 auto" onclick="SNPremium.bankRank()">Peringkat</button></div>'
         : '<div class="snp-tools"><input class="snp-in" type="search" id="snpQ" placeholder="Cari judul atau mata pelajaran" value="' + esc(S.q) + '" oninput="SNPremium.setQ(this.value)">' +
           '<select class="snp-in" style="flex:0 0 auto" id="snpSubj" onchange="SNPremium.setSubj(this.value)"></select></div>') +
-      (S.tab === 'knowledge' ? '' : '<div class="snp-grid" id="snpGrid"></div>');
+      (S.tab === 'knowledge' || S.tab === 'beranda' ? '' : '<div class="snp-grid" id="snpGrid"></div>');
   }
 
   function renderPage() {
@@ -14311,6 +14350,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   }
   // Tampilan sisa waktu dan berita kedaluwarsa diperbarui tiap menit.
   setInterval(() => { if (!host.classList.contains('hidden') && S.tab === 'knowledge') knRenderNews(); }, 60000);
+  setInterval(() => { if (!host.classList.contains('hidden') && S.tab === 'beranda' && !document.querySelector('.snp-ov') && isPrem(me())) renderPage(); }, 30000);
 
   /* Admin: tambah dan hapus berita lewat server (server membaca link, merangkum, lalu kirim notifikasi). */
   async function knCall(body) {
