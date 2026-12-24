@@ -12302,8 +12302,191 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       (live.length ? sec('Lanjutkan mengerjakan', tryTab, live, '') : '') +
       sec('TryOut sedang berlangsung', tryTab, ongoing, 'Belum ada TryOut yang sedang berlangsung untuk ' + S.jn + '.') +
       (upcoming.length ? sec('TryOut akan datang', tryTab, upcoming, '') : '') +
-      sec('Baru ditambahkan', 'soal', latest, 'Belum ada Bank Soal atau video untuk ' + S.jn + '. Konten baru ditambahkan admin secara berkala.');
+      sec('Baru ditambahkan', 'soal', latest, 'Belum ada Bank Soal atau video untuk ' + S.jn + '. Konten baru ditambahkan admin secara berkala.') +
+      (S.jn === 'SMA' ? '<div id="snpRas" style="margin-top:34px"></div>' : '');
   }
+
+
+  /* ---------- Cek Rasionalisasi SNBP & SNBT (di Beranda Premium) ----------
+     Data: daya tampung SNPMB 2026 dan keketatan 2025 untuk 146 PTN (dihimpun Halokampus, diambil 18 Nov 2026).
+     Kolom: [id, nama, provinsi, tipe (A akademik, V vokasi, K PTKIN), PTN-BH, jumlah prodi, kursi SNBP 2026, kursi SNBT 2026, keketatan SNBP 2025 %, keketatan SNBT 2025 %]. */
+  const RAS_PTN = [[1383,"Universitas Negeri Surabaya","Jawa Timur","A",1,119,6532,8313,14.82,13.32],[1372,"Universitas Brawijaya","Jawa Timur","A",1,85,3900,5842,10.41,7.21],[1712,"Universitas Negeri Makassar","Sulawesi Selatan","A",0,99,3893,5657,14.9,17.5],[1711,"Universitas Hasanuddin","Sulawesi Selatan","A",1,88,3570,5977,10.44,13.49],[1122,"Universitas Negeri Medan","Sumatera Utara","A",0,59,3124,6419,11.37,23.82],[1334,"Universitas Pendidikan Indonesia","Jawa Barat","A",1,106,3731,5576,7.13,10.01],[1373,"Universitas Negeri Malang","Jawa Timur","A",1,80,4001,4830,11.53,9.75],[1142,"Universitas Negeri Padang","Sumatera Barat","A",1,102,3528,5129,12.88,9.58],[1191,"Universitas Lampung","Lampung","A",0,80,2960,5580,11.26,13.79],[1311,"Universitas Sultan Ageng Tirtayasa","Banten","A",0,48,2458,5513,10.17,21.41],[1355,"Universitas Diponegoro","Jawa Tengah","A",1,69,3180,4680,7.23,5.51],[1371,"Universitas Jember","Jawa Timur","A",0,76,3410,4299,13.77,12.7],[1731,"Universitas Tadulako","Sulawesi Tengah","A",0,65,2601,5075,19.45,26.81],[1112,"Universitas Malikussaleh","Aceh","A",0,39,3669,3913,46.38,45.72],[1612,"Universitas Pendidikan Ganesha","Bali","A",0,52,3342,4032,36.38,53.8],[1351,"Universitas Jenderal Soedirman","Jawa Tengah","A",0,57,3166,4030,11.98,9.41],[1751,"Universitas Haluoleo","Sulawesi Tenggara","A",0,83,2846,4342,19.42,19.44],[1111,"Universitas Syiah Kuala","Aceh","A",1,80,3108,3981,12.6,10.34],[1356,"Universitas Negeri Semarang","Jawa Tengah","A",1,77,2660,3826,6.3,9.13],[1384,"Universitas Trunojoyo Madura","Jawa Timur","A",0,29,2994,3404,46.84,59.08],[1611,"Universitas Udayana","Bali","A",0,54,2492,3874,13.41,13.39],[1171,"Universitas Sriwijaya","Sumatera Selatan","A",1,61,2294,3899,6.59,9.39],[1511,"Universitas Tanjungpura","Kalimantan Barat","A",0,69,2040,4123,10.6,17.5],[1151,"Universitas Jambi","Jambi","A",0,71,2162,3972,12.19,16.69],[1353,"Universitas Sebelas Maret","Jawa Tengah","A",1,98,2432,3624,6.08,3.77],[1752,"Universitas Negeri Gorontalo","Gorontalo","A",0,66,2345,3697,26.59,29.14],[1121,"Universitas Sumatera Utara","Sumatera Utara","A",1,66,2667,3223,6.87,4.89],[1131,"Universitas Riau","Riau","A",0,65,2431,3412,7.29,8.68],[1141,"Universitas Andalas","Sumatera Barat","A",1,59,2474,3361,11.45,8.12],[1341,"Institut Pertanian Bogor","Jawa Barat","A",1,68,3264,2457,9.15,3.78],[1361,"Universitas Gadjah Mada","Yogyakarta","A",1,93,2837,2857,8.58,3.15],[1333,"Universitas Padjadjaran","Jawa Barat","A",1,73,2407,3196,5.61,3.55],[1811,"Universitas Pattimura","Maluku","A",0,82,2092,3464,44.31,60.17],[1631,"Universitas Nusa Cendana","Nusa Tenggara Timur","A",0,49,2097,3337,11.47,18.55],[1192,"Institut Teknologi Sumatera","Lampung","A",0,41,1847,3551,15.37,21.23],[1531,"Universitas Lambung Mangkurat","Kalimantan Selatan","A",0,73,1924,3405,13.05,21.87],[1321,"Universitas Indonesia","Jakarta Raya","A",1,80,2078,3173,5.87,2.93],[1381,"Universitas Airlangga","Jawa Timur","A",1,62,2430,2771,8.21,4.39],[1385,"UPN \"veteran\" Jawa Timur","Jawa Timur","A",0,29,2046,2763,12.37,12.96],[1621,"Universitas Mataram","Nusa Tenggara Barat","A",0,44,1349,3453,7.0,12.7],[1323,"Universitas Negeri Jakarta","Jakarta Raya","A",1,79,1910,2887,5.75,4.76],[1541,"Universitas Mulawarman","Kalimantan Timur","A",0,70,1694,2996,10.03,13.09],[2472,"Politeknik Negeri Jember","Jawa Timur","V",0,39,2235,2411,67.56,25.03],[1721,"Universitas Sam Ratulangi","Sulawesi Utara","A",0,50,1248,3339,15.58,33.25],[2291,"Politeknik Negeri Lampung","Lampung","V",0,39,1748,2753,135.85,44.19],[1362,"Universitas Negeri Yogyakarta","Yogyakarta","A",1,82,1834,2608,6.03,4.28],[1342,"Universitas Siliwangi","Jawa Barat","A",0,29,1751,2478,9.22,18.81],[1911,"Universitas Cenderawasih","Papua","A",0,54,1294,2925,46.18,136.4],[1363,"UPN \"veteran\" Yogyakarta","Yogyakarta","A",0,22,1202,2955,9.66,8.19],[1382,"Institut Teknologi Sepuluh Nopember","Jawa Timur","A",1,57,1617,2468,8.58,6.27],[1161,"Universitas Bengkulu","Bengkulu","A",0,55,1117,2895,11.99,14.33],[2474,"Politeknik Negeri Malang","Jawa Timur","V",0,41,1614,2171,20.83,7.56],[1331,"Universitas Singaperbangsa Karawang","Jawa Barat","A",0,35,1691,1899,10.46,14.9],[1521,"Universitas Palangkaraya","Kalimantan Tengah","A",0,44,1382,2032,16.45,25.38],[2271,"Politeknik Negeri Sriwijaya","Sumatera Selatan","V",0,36,1424,1961,25.68,8.53],[1322,"UIN Jakarta","Banten","K",0,26,983,2374,8.37,16.28],[1352,"Universitas Tidar","Jawa Tengah","A",0,29,936,2418,9.57,13.23],[1821,"Universitas Khairun","Maluku Utara","A",0,40,1318,1994,43.21,59.24],[1324,"UPN \"veteran\" Jakarta","Jakarta Raya","A",0,30,940,2362,4.7,4.73],[1374,"UIN Malang","Jawa Timur","K",0,18,1003,2265,27.11,49.05],[1133,"Universitas Maritim Raja Ali Haji","Kepulauan Riau","A",0,30,1530,1662,51.16,63.79],[1722,"Universitas Negeri Manado","Sulawesi Utara","A",0,50,1203,1915,52.14,94.04],[1741,"Universitas Sulawesi Barat","Sulawesi Barat","A",0,38,1386,1673,25.97,30.54],[1386,"UIN Sunan Ampel Surabaya","Jawa Timur","K",0,23,1099,1824,17.2,44.52],[1921,"Universitas Papua","Papua Barat","A",0,47,918,1879,159.7,584.96],[2222,"Politeknik Negeri Medan","Sumatera Utara","V",0,27,1262,1479,19.16,5.93],[1113,"Universitas Teuku Umar","Aceh","A",0,27,1094,1558,44.82,52.97],[1332,"Institut Teknologi Bandung","Jawa Barat","A",1,24,1089,1540,8.77,5.06],[2617,"Politeknik Negeri Bali","Bali","V",0,27,900,1672,34.0,27.72],[1114,"Universitas Samudra","Aceh","A",0,34,1206,1337,34.71,45.74],[1181,"Universitas Bangka Belitung","Kepulauan Bangka Belitung","A",0,32,1056,1439,21.25,31.86],[2515,"Politeknik Negeri Pontianak","Kalimantan Barat","V",0,34,805,1647,40.86,20.5],[1632,"Universitas Timor","Nusa Tenggara Timur","A",0,18,834,1524,94.85,70.03],[1132,"UIN Sultan Syarif Kasim","Riau","K",0,19,625,1636,17.42,60.0],[1542,"Institut Teknologi Kalimantan","Kalimantan Timur","A",0,25,819,1402,22.12,26.84],[2431,"Politeknik Negeri Bandung","Jawa Barat","V",0,37,599,1467,4.85,2.99],[2452,"Politeknik Negeri Semarang","Jawa Tengah","V",0,26,856,1190,11.55,5.38],[2536,"Politeknik Negeri Banjarmasin","Kalimantan Selatan","V",0,21,801,1227,57.12,31.28],[2221,"Politeknik Negeri Lhokseumawe","Aceh","V",0,26,965,1051,57.52,26.61],[1336,"UIN Sunan Gunung Djati","Jawa Barat","K",0,17,784,1150,9.73,17.27],[2241,"Politeknik Negeri Padang","Sumatera Barat","V",0,33,791,1131,20.48,6.38],[1713,"UIN Alauddin","Sulawesi Selatan","K",0,17,725,1190,29.13,45.07],[2716,"Politeknik Negeri Ujung Pandang","Sulawesi Selatan","V",0,36,746,1161,40.99,10.73],[1365,"UIN Sunan Kalijaga","Yogyakarta","K",0,19,832,1073,17.6,31.23],[1912,"Universitas Musamus Merauke","Papua Selatan","A",0,31,510,1379,70.27,297.47],[1753,"Universitas Sembilan Belas November Kolaka","Sulawesi Tenggara","A",0,31,591,1244,55.34,101.92],[1551,"Universitas Borneo Tarakan","Kalimantan Utara","A",0,24,694,1130,20.53,27.51],[2421,"Politeknik Negeri Jakarta","Jawa Barat","V",0,35,519,1290,7.65,3.97],[1357,"UIN Walisongo","Jawa Tengah","K",0,14,882,925,32.09,52.94],[2422,"Politeknik Negeri Media Kreatif","Jakarta Raya","V",0,23,736,1028,25.38,16.37],[2562,"Politeknik Negeri Samarinda","Kalimantan Timur","V",0,26,684,987,24.65,12.05],[1143,"ISI Padang Panjang","Sumatera Barat","A",0,22,713,927,80.83,64.37],[2481,"Politeknik Perkapalan Negeri Surabaya","Jawa Timur","V",0,17,672,965,19.46,8.26],[1116,"UIN Ar-Raniry","Aceh","K",0,16,740,857,55.53,66.42],[1123,"UIN Sumatera Utara","Sumatera Utara","K",0,12,605,982,17.99,60.89],[2471,"Politeknik Negeri Banyuwangi","Jawa Timur","V",0,19,742,809,67.93,54.88],[2232,"Politeknik Negeri Bengkalis","Riau","V",0,18,704,751,57.39,53.26],[2727,"Politeknik Negeri Manado","Sulawesi Utara","V",0,20,380,1052,55.72,58.53],[2482,"Politeknik Elektronika Negeri Surabaya (PENS)","Jawa Timur","V",0,23,596,823,14.56,5.47],[2641,"Politeknik Negeri Kupang","Nusa Tenggara Timur","V",0,16,376,1041,33.1,19.71],[1613,"ISI Bali","Bali","A",0,19,604,734,63.78,71.3],[2231,"Politeknik Negeri Batam","Kepulauan Riau","V",0,22,470,863,9.12,10.2],[1364,"ISI Yogyakarta","Yogyakarta","A",0,24,564,754,17.22,13.0],[2563,"Politeknik Negeri Balikpapan","Kalimantan Timur","V",0,12,512,754,46.86,25.33],[2831,"Politeknik Negeri Ambon","Maluku","V",0,15,405,844,180.82,121.08],[1172,"UIN Raden Fatah","Sumatera Selatan","K",0,9,522,703,51.19,163.8],[1354,"ISI Surakarta","Jawa Tengah","A",0,21,582,636,24.21,24.66],[1718,"Institut Teknologi BJ. Habibie Sulawesi Selatan","Sulawesi Selatan","A",0,18,520,670,46.59,79.82],[2433,"Politeknik Negeri Indramayu","Jawa Barat","V",0,12,570,538,37.01,21.55],[2473,"Politeknik Negeri Madiun","Jawa Timur","V",0,15,448,611,19.74,10.81],[2242,"Politeknik Pertanian Negeri Payakumbuh","Sumatera Barat","V",0,15,334,600,66.59,30.45],[2453,"Politeknik Negeri Cilacap","Jawa Tengah","V",0,13,412,490,35.68,20.65],[1193,"UIN Raden Intan Lampung","Lampung","K",0,4,300,539,171.64,249.06],[2642,"Politeknik Pertanian Negeri Kupang","Nusa Tenggara Timur","V",0,15,270,545,166.67,88.2],[2517,"Politeknik Negeri Sambas","Kalimantan Barat","V",0,11,334,479,33.98,44.72],[2537,"Politeknik Negeri Tanah Laut","Kalimantan Selatan","V",0,10,309,465,58.89,82.64],[2717,"Politeknik Pertanian Negeri Pangkajene Kepulauan","Sulawesi Selatan","V",0,16,296,446,105.5,168.87],[2454,"Politeknik Maritim Negeri Indonesia","Jawa Tengah","V",0,7,345,353,77.18,25.78],[2281,"Politeknik Manufaktur Negeri Bangka Belitung","Kepulauan Bangka Belitung","V",0,10,318,362,44.44,30.98],[2931,"Politeknik Negeri Fakfak","Papua Barat","V",0,8,236,437,224.76,1035.29],[2561,"Politeknik Pertanian Negeri Samarinda","Kalimantan Timur","V",0,14,221,434,143.51,98.49],[1152,"UIN Sultan Thaha Saifuddin Jambi","Jambi","K",0,8,256,368,40.0,55.87],[1115,"ISBI Aceh","Aceh","A",0,11,243,377,170.09,241.61],[2434,"Politeknik Negeri Subang","Jawa Barat","V",0,10,305,307,31.05,14.32],[2483,"Politeknik Negeri Madura","Jawa Timur","V",0,8,285,312,47.57,34.0],[1368,"UIN K.H. Abdurrahman Wahid Pekalongan","Jawa Tengah","K",0,6,268,291,19.58,64.13],[2432,"Politeknik Manufaktur Bandung","Jawa Barat","V",0,14,233,323,12.48,5.62],[1335,"ISBI Bandung","Jawa Barat","A",0,12,198,326,16.28,21.67],[2516,"Politeknik Negeri Ketapang","Kalimantan Barat","V",0,9,189,334,48.65,88.02],[1367,"UIN Salatiga","Jawa Tengah","K",0,4,270,248,36.06,59.86],[2832,"Politeknik Perikanan Negeri Tual","Maluku","V",0,10,144,332,144.0,1269.57],[1124,"UIN Syekh Ali Hasan Ahmad Addary Padangsidimpuan","Sumatera Utara","K",0,3,140,301,78.43,1125.0],[1358,"UIN Raden Mas Said Surakarta","Jawa Tengah","K",0,7,200,239,31.73,35.81],[1329,"Universitas Terbuka","Banten","A",1,10,370,null,null,null],[1366,"UIN Profesor Kiai Haji Saifuddin Zuhri Purwokerto","Jawa Tengah","K",0,4,150,219,40.64,81.2],[1622,"UIN Mataram","Nusa Tenggara Barat","K",0,5,92,201,15.49,35.39],[1195,"UIN Sjech M. Djamil Djambek Bukittinggi","Sumatera Barat","K",0,4,108,179,58.18,156.25],[1532,"UIN Antasari Banjarmasin","Kalimantan Selatan","K",0,3,88,140,26.09,63.77],[1732,"UIN Datokarama Palu","Sulawesi Tengah","K",0,3,86,131,41.11,128.57],[1312,"UIN Sultan Maulana Hasanuddin Banten","Banten","K",0,5,90,123,21.49,41.7],[2552,"Politeknik Negeri Nunukan","Kalimantan Utara","V",0,4,80,123,93.65,116.46],[1144,"UIN Imam Bonjol Padang","Sumatera Barat","K",0,3,75,127,55.75,84.92],[1194,"UIN Mahmud Yunus Batusangkar","Sumatera Barat","K",0,1,54,122,84.91,252.78],[2728,"Politeknik Negeri Nusa Utara","Sulawesi Utara","V",0,5,58,103,279.17,420.0],[1913,"ISBI Tanah Papua","Papua","A",0,5,40,108,400.0,722.22],[1571,"UIN Sultan Aji Muhammad Idris Samarinda","Kalimantan Timur","K",0,1,32,35,62.75,90.7]];
+  const RAS_ALIAS = {"1321":"UI","1361":"UGM","1332":"ITB","1341":"IPB","1382":"ITS","1333":"Unpad","1381":"Unair","1355":"Undip","1372":"UB","1353":"UNS","1362":"UNY","1323":"UNJ","1334":"UPI","1383":"Unesa","1711":"Unhas","1121":"USU","1141":"Unand","1171":"Unsri","1191":"Unila","1371":"Unej","1351":"Unsoed","1356":"Unnes","1373":"UM","1712":"UNM","1122":"Unimed","1142":"UNP","1311":"Untirta","1111":"USK","1611":"Unud","1751":"UHO","1131":"Unri","1151":"Unja","1161":"Unib","1511":"Untan","1531":"ULM","1541":"Unmul","1621":"Unram","1631":"Undana","1721":"Unsrat","1811":"Unpatti","1911":"Uncen","1921":"Unipa","1352":"Untidar","1342":"Unsil","1331":"Unsika","1384":"UTM","1192":"ITERA","1542":"ITK","2431":"Polban","2421":"PNJ","1385":"UPNVJT","1363":"UPNVY","1324":"UPNVJ","1329":"UT"};
+  const RAS_CFG = {
+    snbt: { mu: 545.78, sd: 75, lo: 200, hi: 819.85, tier: 0.2, s0: Math.log(1 / 0.1146), unit: 'skor' },
+    snbp: { mu: 86, sd: 4.5, lo: 60, hi: 99.5, tier: 0.15, s0: Math.log(1 / 0.128), unit: 'nilai' }
+  };
+  const RAS_LVL = [['rendah', 'Kurang diminati', 2.2], ['rata', 'Rata-rata', 1], ['favorit', 'Favorit', 0.4], ['sangat', 'Sangat favorit (mis. Kedokteran)', 0.12]];
+  const RAS_CAT = { aman: ['Aman', '#34d399'], kompetitif: ['Kompetitif', '#fbbf24'], berisiko: ['Berisiko', '#fb923c'], sulit: ['Sulit', '#f87171'] };
+  const RAS_TIP = {
+    aman: 'Peluangmu bagus. Tetap jaga nilai dan siapkan satu pilihan cadangan.',
+    kompetitif: 'Peluangnya terbuka tapi persaingannya ketat. Cocok jadi pilihan utama, siapkan satu pilihan yang lebih aman.',
+    berisiko: 'Selisihnya cukup jauh. Jadikan pilihan ambisius, jangan satu-satunya.',
+    sulit: 'Passing grade-nya masih jauh di atas nilaimu sekarang. Naikkan nilai atau pertimbangkan PTN dan prodi lain.'
+  };
+  const RAS = { jalur: 'snbt', ptn: 0, ptnText: null, lvl: 'rata', to: '', sem: ['', '', '', '', ''], tka: '', tipe: 'ALL', cat: 'ALL', q: '', n: 15, scores: null, scLoading: false };
+  try { const sv = JSON.parse(localStorage.getItem('snp_ras_v1') || 'null'); if (sv && typeof sv === 'object') ['jalur', 'ptn', 'lvl', 'to', 'tka'].forEach((k) => { if (sv[k] != null) RAS[k] = sv[k]; }), Array.isArray(sv.sem) && sv.sem.length === 5 && (RAS.sem = sv.sem.map(String)); } catch (e) {}
+  const rasSave = () => { try { localStorage.setItem('snp_ras_v1', JSON.stringify({ jalur: RAS.jalur, ptn: RAS.ptn, lvl: RAS.lvl, to: RAS.to, tka: RAS.tka, sem: RAS.sem })); } catch (e) {} };
+  const rasClamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const rasNum = (s) => { const t = String(s == null ? '' : s).trim().replace(',', '.'); if (t === '') return NaN; const n = Number(t); return isFinite(n) ? n : NaN; };
+  const rasFmt = (n, d) => Number(n).toLocaleString('id-ID', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
+  const rasPtnById = (id) => RAS_PTN.find((p) => p[0] === Number(id)) || null;
+  const rasLabel = (p) => p[1] + (RAS_ALIAS[p[0]] ? ' (' + RAS_ALIAS[p[0]] + ')' : '');
+  const rasTipe = { A: 'Akademik', V: 'Vokasi', K: 'PTKIN' };
+
+  // Kebalikan sebaran normal baku (algoritma Acklam).
+  function rasZ(p) {
+    const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+    const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+    const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+    const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+    let q, r;
+    if (p < 0.02425) { q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    if (p > 1 - 0.02425) { q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    q = p - 0.5; r = q * q;
+    return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+  }
+
+  // Skor/nilai referensi = posisi persentil (1 - keketatan) di antara pesaing, disesuaikan tingkat kampus dan peminat prodi.
+  function rasRef(p, jalur, lvl) {
+    const c = RAS_CFG[jalur], kp = jalur === 'snbt' ? p[9] : p[8];
+    if (kp == null) return null;
+    const f = (RAS_LVL.find((x) => x[0] === lvl) || RAS_LVL[1])[2], kPtn = kp / 100, k = kPtn * f;
+    if (k >= 1) return { ref: c.lo, kPtn, k: 1, shift: 0, longgar: true };
+    const kk = Math.max(0.002, k);
+    const shift = rasClamp(c.tier * c.sd * (Math.log(1 / Math.min(kPtn, 1)) - c.s0), -c.sd * 0.5, c.sd * 0.5);
+    return { ref: rasClamp(c.mu + shift + c.sd * rasZ(1 - kk), c.lo, c.hi), kPtn, k: kk, shift, longgar: false };
+  }
+  function rasKat(diff, jalur, longgar) {
+    if (longgar) return 'aman';
+    const sd = RAS_CFG[jalur].sd;
+    return diff >= 0.4 * sd ? 'aman' : diff >= -0.2 * sd ? 'kompetitif' : diff >= -0.8 * sd ? 'berisiko' : 'sulit';
+  }
+
+  // Nilai pengguna: SNBT dari skor TO; SNBP dari rata-rata rapor 5 semester + penyesuaian kecil dari TKA.
+  function rasScore() {
+    if (RAS.jalur === 'snbt') {
+      const v = rasNum(RAS.to);
+      if (isNaN(v)) return { ok: false, msg: 'Isi skor TryOut UTBK-mu dulu (skala 200-1000).' };
+      if (v < 200 || v > 1000) return { ok: false, msg: 'Skor harus di antara 200 dan 1000.' };
+      return { ok: true, val: v, note: 'Skor TryOut ' + rasFmt(v, 1) };
+    }
+    const vs = RAS.sem.map(rasNum).filter((x) => !isNaN(x));
+    if (!vs.length) return { ok: false, msg: 'Isi minimal satu nilai rata-rata rapor semester dulu (skala 0-100).' };
+    if (vs.some((x) => x < 0 || x > 100)) return { ok: false, msg: 'Nilai rapor harus di antara 0 dan 100.' };
+    const rapor = vs.reduce((a, b) => a + b, 0) / vs.length, tka = rasNum(RAS.tka);
+    if (!isNaN(tka) && (tka < 0 || tka > 100)) return { ok: false, msg: 'Nilai TKA harus di antara 0 dan 100.' };
+    const adj = isNaN(tka) ? 0 : rasClamp((tka - 60) / 20, -1, 1) * 1.5;
+    return { ok: true, val: rasClamp(rapor + adj, 0, 100), note: 'Rata-rata rapor ' + rasFmt(rapor, 2) + ' dari ' + vs.length + ' semester' + (isNaN(tka) ? '' : ', penyesuaian TKA ' + (adj >= 0 ? '+' : '') + rasFmt(adj, 2)) };
+  }
+
+  function rasHtml() {
+    const j = RAS.jalur, tab = (id, t) => '<button type="button" class="snp-btn snp-sm' + (j === id ? '' : ' ghost') + '" onclick="SNPremium.rasJalur(\'' + id + '\')">' + t + '</button>';
+    const inp = (extra) => '<input class="snp-in" inputmode="decimal" autocomplete="off" ' + extra + ' style="min-width:0">';
+    const field = (label, html) => '<label style="display:block;flex:1 1 150px"><span class="snp-sub" style="display:block;margin-bottom:6px;font-size:12px">' + label + '</span>' + html + '</label>';
+    let h = '<div class="snp-sec"><h2 class="snp-h2">Cek rasionalisasi SNBP &amp; SNBT</h2></div>' +
+      '<p class="snp-sub" style="margin-top:6px">Bandingkan nilaimu dengan perkiraan passing grade di 146 PTN seluruh Indonesia. Dihitung dari keketatan resmi SNPMB (kursi ÷ peminat).</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' + tab('snbt', 'SNBT (nilai TryOut)') + tab('snbp', 'SNBP (nilai rapor + TKA)') + '</div>';
+    if (j === 'snbt') {
+      h += '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:14px;align-items:flex-end">' +
+        field('Skor TryOut UTBK-mu (200-1000)', inp('id="snpRasTo" placeholder="mis. 620" value="' + esc(RAS.to) + '" oninput="SNPremium.rasSet(\'to\',this.value)"')) +
+        '<button type="button" class="snp-btn ghost snp-sm" onclick="SNPremium.rasFetch()">Isi dari TryOut-ku</button></div><div id="snpRasSc"></div>';
+    } else {
+      h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + RAS.sem.map((v, i) => field('Rata-rata rapor sem. ' + (i + 1), inp('id="snpRasS' + i + '" placeholder="mis. 88" value="' + esc(v) + '" oninput="SNPremium.rasSem(' + i + ',this.value)"'))).join('') + '</div>' +
+        '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px">' + field('Nilai TKA (rata-rata, opsional)', inp('id="snpRasTka" placeholder="mis. 70" value="' + esc(RAS.tka) + '" oninput="SNPremium.rasSet(\'tka\',this.value)"')) + '</div>';
+    }
+    h += '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px">' +
+      field('PTN tujuan (ketik nama atau singkatan)', '<input class="snp-in" id="snpRasPtn" list="snpPtnDl" autocomplete="off" placeholder="mis. UI, UGM, Unpad" value="' + esc(RAS.ptnText != null ? RAS.ptnText : (RAS.ptn && rasPtnById(RAS.ptn) ? rasLabel(rasPtnById(RAS.ptn)) : '')) + '" oninput="SNPremium.rasPtn(this.value)" style="min-width:0"><datalist id="snpPtnDl">' + RAS_PTN.map((p) => '<option value="' + esc(rasLabel(p)) + '"></option>').join('') + '</datalist>') +
+      field('Peminat prodi yang kamu incar', '<select class="snp-in" onchange="SNPremium.rasSet(\'lvl\',this.value)" style="min-width:0">' + RAS_LVL.map((x) => '<option value="' + x[0] + '"' + (RAS.lvl === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select>') + '</div>' +
+      '<div id="snpRasOut" style="margin-top:16px"></div>' +
+      '<details style="margin-top:16px"><summary class="snp-sub" style="cursor:pointer;font-weight:700">Cara hitung dan batasannya</summary><div class="snp-sub" style="margin-top:8px;line-height:1.65">' +
+      '<p>Keketatan = kursi ÷ peminat. Kalau yang diterima 5% dari peminat, skor referensinya setara persentil 95 di antara pesaing prodi itu. Sebaran pesaing diasumsikan normal.</p>' +
+      '<p style="margin-top:6px"><b>SNBT:</b> titik awal rata-rata UTBK 2025 545,78 dengan simpangan baku 75 (asumsi kami, bukan angka resmi), digeser sesuai tingkat kampus (maks. ±37 poin).</p>' +
+      '<p style="margin-top:6px"><b>SNBP:</b> skala rata-rata rapor 0-100 dengan titik awal 86 dan simpangan baku 4,5 (asumsi). Nilai TKA hanya pelengkap: tiap 20 poin di atas atau bawah 60 menambah atau mengurangi 1,5 poin (maks. ±1,5).</p>' +
+      '<p style="margin-top:6px"><b>Peminat prodi:</b> data yang tersedia per PTN, bukan per prodi. Pilihan peminat prodi mengalikan keketatan (kurang diminati ×2,2, favorit ×0,4, sangat favorit ×0,12).</p>' +
+      '<p style="margin-top:6px"><b>Kategori:</b> Aman bila nilaimu ≥ referensi + 0,4 simpangan baku, Kompetitif ≥ -0,2, Berisiko ≥ -0,8, selain itu Sulit.</p>' +
+      '<p style="margin-top:6px">Ini perkiraan, <b>bukan passing grade resmi</b>. SNBT tidak punya passing grade resmi dan SNBP tidak diumumkan batas nilainya. Sumber data: SNPMB (snpmb.id), dihimpun Halokampus per 18 November 2026.</p></div></details>';
+    return h;
+  }
+
+  function rasScoresHtml() {
+    if (RAS.scLoading) return '<p class="snp-sub" style="margin-top:8px">Memuat TryOut-mu...</p>';
+    if (!RAS.scores) return '';
+    if (!RAS.scores.length) return '<p class="snp-sub" style="margin-top:8px">Belum ada TryOut UTBK yang nilainya sudah final. Nilai muncul setelah tenggat TryOut selesai.</p>';
+    return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' + RAS.scores.map((s) => '<button type="button" class="snp-btn ghost snp-sm" onclick="SNPremium.rasUse(' + Number(s.total) + ')">' + esc(s.title) + ': ' + esc(s.total) + '</button>').join('') + '</div>';
+  }
+
+  function rasOut() {
+    const el = $('snpRasOut'); if (!el) return;
+    const j = RAS.jalur, sc = rasScore(), lvlName = (RAS_LVL.find((x) => x[0] === RAS.lvl) || RAS_LVL[1])[1].replace(/ \(.*/, '').toLowerCase();
+    if (!sc.ok) { el.innerHTML = '<div class="snp-empty">' + esc(sc.msg) + '</div>'; return; }
+    const fmt = (n) => (j === 'snbt' ? rasFmt(Math.round(n)) : rasFmt(n, 1)), fmtD = (n) => (j === 'snbt' ? rasFmt(Math.round(n)) : rasFmt(n, 1));
+    const all = RAS_PTN.map((p) => { const r = rasRef(p, j, RAS.lvl); if (!r) return null; const d = sc.val - r.ref; return { p, r, d, cat: rasKat(d, j, r.longgar) }; }).filter(Boolean);
+    const cnt = { aman: 0, kompetitif: 0, berisiko: 0, sulit: 0 }; all.forEach((x) => { cnt[x.cat]++; });
+    const chip = (cat) => '<span style="display:inline-block;padding:2px 10px;border-radius:99px;font:800 11px \'Plus Jakarta Sans\',Inter,sans-serif;background:' + RAS_CAT[cat][1] + '26;color:' + RAS_CAT[cat][1] + '">' + RAS_CAT[cat][0] + '</span>';
+    let h = '';
+    const sel = RAS.ptn ? all.find((x) => x.p[0] === RAS.ptn) : null;
+    if (RAS.ptn && !sel) {
+      const pp = rasPtnById(RAS.ptn);
+      h += '<div class="snp-empty">' + esc(pp ? pp[1] : 'PTN ini') + ' tidak membuka jalur ' + (j === 'snbt' ? 'SNBT' : 'SNBP') + ' (atau datanya belum tersedia).</div>';
+    } else if (sel) {
+      const col = RAS_CAT[sel.cat][1], dd = sel.d, abs = Math.abs(dd);
+      h += '<div style="padding:16px 18px;border-radius:18px;border:1px solid ' + col + '66;background:' + col + '14">' +
+        '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><div class="snp-sub" style="font-size:12px">Perkiraan passing grade ' + (j === 'snbt' ? 'SNBT' : 'SNBP') + ' · prodi ' + esc(lvlName) + '</div>' +
+        '<div style="font:800 17px/1.3 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc;margin-top:2px">' + esc(sel.p[1]) + '</div></div>' + chip(sel.cat) + '</div>' +
+        '<div style="display:flex;gap:26px;flex-wrap:wrap;margin-top:14px"><div><div class="snp-sub" style="font-size:12px">Perkiraan passing grade</div><div style="font:800 28px/1.1 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc">~' + fmt(sel.r.ref) + '</div></div>' +
+        '<div><div class="snp-sub" style="font-size:12px">Nilaimu</div><div style="font:800 28px/1.1 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc">' + fmt(sc.val) + '</div></div>' +
+        '<div><div class="snp-sub" style="font-size:12px">Selisih</div><div style="font:800 28px/1.1 \'Plus Jakarta Sans\',Inter,sans-serif;color:' + col + '">' + (dd >= 0 ? '+' : '-') + fmtD(abs) + '</div></div></div>' +
+        '<p style="margin-top:12px;color:#e9e4d2;font-size:13.5px;line-height:1.6">' + (sel.r.longgar ? 'Kursi di PTN ini lebih banyak dari peminat tahun lalu, jadi hampir semua pendaftar berpeluang diterima. ' : 'Nilaimu ' + fmt(sc.val) + ' ' + (dd >= 0 ? 'berada ' + fmtD(abs) + ' poin di atas' : 'masih ' + fmtD(abs) + ' poin di bawah') + ' perkiraan passing grade. ') + esc(RAS_TIP[sel.cat]) + '</p>' +
+        '<p class="snp-sub" style="margin-top:8px;font-size:11.5px">' + esc(sc.note) + '. Keketatan ' + (j === 'snbt' ? 'SNBT' : 'SNBP') + ' 2025: ' + rasFmt(sel.r.kPtn * 100, 2) + '% (kursi 2026: ' + rasFmt(j === 'snbt' ? sel.p[7] : sel.p[6]) + '). <b>Perkiraan, bukan passing grade resmi.</b>' + (j === 'snbt' ? ' SNBT tidak punya passing grade resmi.' : '') + '</p></div>';
+    } else {
+      h += '<div class="snp-empty">Pilih PTN di atas, atau klik salah satu PTN di daftar bawah.</div>';
+    }
+    // Ringkasan dan daftar semua PTN
+    const tabs = [['ALL', 'Semua (' + all.length + ')']].concat(Object.keys(RAS_CAT).map((k) => [k, RAS_CAT[k][0] + ' (' + cnt[k] + ')']));
+    h += '<h3 class="snp-h2" style="font-size:16px;margin-top:20px">Posisi nilaimu di semua PTN</h3>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">' + tabs.map((t) => '<button type="button" class="snp-btn snp-sm' + (RAS.cat === t[0] ? '' : ' ghost') + '" onclick="SNPremium.rasSet(\'cat\',\'' + t[0] + '\')">' + t[1] + '</button>').join('') + '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><input class="snp-in" id="snpRasQ" placeholder="Cari PTN atau provinsi" value="' + esc(RAS.q) + '" oninput="SNPremium.rasSet(\'q\',this.value)" style="flex:1 1 180px;min-width:0"><select class="snp-in" onchange="SNPremium.rasSet(\'tipe\',this.value)" style="flex:0 0 auto"><option value="ALL">Semua jenis</option>' + Object.keys(rasTipe).map((k) => '<option value="' + k + '"' + (RAS.tipe === k ? ' selected' : '') + '>' + rasTipe[k] + '</option>').join('') + '</select></div>';
+    RASC = { all, j, fmt, fmtD, chip };
+    el.innerHTML = h + '<div id="snpRasList" style="margin-top:10px"></div>';
+    rasList();
+  }
+
+  // Hanya daftar PTN yang digambar ulang saat mengetik/memfilter, supaya kolom cari tidak kehilangan fokus.
+  let RASC = null;
+  function rasList() {
+    const el = $('snpRasList'); if (!el || !RASC) return;
+    const { all, fmt, fmtD, chip } = RASC, q = RAS.q.trim().toLowerCase();
+    const list = all.filter((x) => (RAS.cat === 'ALL' || x.cat === RAS.cat) && (RAS.tipe === 'ALL' || x.p[3] === RAS.tipe) && (!q || (rasLabel(x.p) + ' ' + x.p[2]).toLowerCase().includes(q))).sort((a, b) => b.r.ref - a.r.ref);
+    el.innerHTML = list.length ? list.slice(0, RAS.n).map((x) =>
+      '<button type="button" onclick="SNPremium.rasPick(' + x.p[0] + ')" style="display:flex;width:100%;gap:10px;align-items:center;justify-content:space-between;text-align:left;padding:10px 4px;border:0;border-bottom:1px solid rgba(201,162,75,.14);background:' + (x.p[0] === RAS.ptn ? 'rgba(201,162,75,.12)' : 'transparent') + ';color:#e9e4d2;cursor:pointer;border-radius:8px">' +
+      '<span style="flex:1;min-width:0"><b style="font-size:13.5px;color:#f6f0dc">' + esc(rasLabel(x.p)) + '</b><br><span class="snp-sub" style="font-size:11.5px">' + esc(x.p[2]) + ' · ' + rasTipe[x.p[3]] + (x.p[4] ? ' · PTN-BH' : '') + '</span></span>' +
+      '<span style="text-align:right;white-space:nowrap"><span style="font-size:13px;font-weight:700">~' + fmt(x.r.ref) + '</span><br><span class="snp-sub" style="font-size:11.5px">' + (x.d >= 0 ? '+' : '-') + fmtD(Math.abs(x.d)) + '</span></span>' + chip(x.cat) + '</button>').join('') +
+      (list.length > RAS.n ? '<div style="text-align:center;margin-top:12px"><button type="button" class="snp-btn ghost snp-sm" onclick="SNPremium.rasMore()">Tampilkan lebih banyak (' + (list.length - RAS.n) + ')</button></div>' : '') : '<div class="snp-empty">Tidak ada PTN yang cocok dengan filter ini.</div>';
+  }
+
+  function rasMount() {
+    const host2 = $('snpRas'); if (!host2) return;
+    host2.innerHTML = rasHtml();
+    const sc = $('snpRasSc'); if (sc) sc.innerHTML = rasScoresHtml();
+    rasOut();
+  }
+  const rasApi = {
+    rasJalur(j) { RAS.jalur = j === 'snbp' ? 'snbp' : 'snbt'; RAS.cat = 'ALL'; RAS.n = 15; rasSave(); rasMount(); },
+    rasSet(k, v) { if (!(k in RAS)) return; RAS[k] = v; if (k === 'cat' || k === 'tipe' || k === 'q') RAS.n = 15; rasSave(); if (k === 'q' || k === 'tipe') rasList(); else rasOut(); },
+    rasSem(i, v) { RAS.sem[i] = v; rasSave(); rasOut(); },
+    rasPtn(v) { RAS.ptnText = String(v || ''); const t = RAS.ptnText.trim().toLowerCase(), p = RAS_PTN.find((x) => rasLabel(x).toLowerCase() === t); RAS.ptn = p ? p[0] : 0; rasSave(); rasOut(); },
+    rasPick(id) { RAS.ptn = Number(id); const p = rasPtnById(id), e = $('snpRasPtn'); if (p) RAS.ptnText = rasLabel(p); if (e && p) e.value = rasLabel(p); rasSave(); rasOut(); if (e && e.scrollIntoView) e.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
+    rasMore() { RAS.n += 20; rasList(); },
+    rasUse(v) { RAS.to = String(v); rasSave(); const e = $('snpRasTo'); if (e) e.value = RAS.to; rasOut(); },
+    async rasFetch() {
+      RAS.scLoading = true; const sc = $('snpRasSc'); if (sc) sc.innerHTML = rasScoresHtml();
+      try { const d = await api({ tryout: 'myscores' }); RAS.scores = (d && d.items) || []; }
+      catch (e) { RAS.scores = null; showToast((e && e.message) || 'Gagal memuat TryOut-mu.'); }
+      RAS.scLoading = false; const sc2 = $('snpRasSc'); if (sc2) sc2.innerHTML = rasScoresHtml();
+    }
+  };
+
 
   function member(u) {
     const adm = isAdm(u);
@@ -12328,9 +12511,12 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 
   function renderPage() {
     const u = me();
+    const ae = document.activeElement, keep = ae && ae.id && ae.id.indexOf('snpRas') === 0 ? { id: ae.id, s: ae.selectionStart, e: ae.selectionEnd } : null;
     host.innerHTML = '<div class="snp-wrap">' + (isPrem(u) ? member(u) : paywall()) + '</div>';
     if (isPrem(u)) renderGrid(true);
     if (isPrem(u) && S.tab === 'knowledge') knMount();
+    if (isPrem(u) && S.tab === 'beranda') rasMount();
+    if (keep) { const nf = $(keep.id); if (nf) { try { nf.focus(); if (keep.s != null && nf.setSelectionRange) nf.setSelectionRange(keep.s, keep.e); } catch (e) {} } }
     if (window.lucide) lucide.createIcons();
   }
 
@@ -14588,6 +14774,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     coin() { coinModal(); },
     knowledgeSync, knSend, knChip, knDraft, knReset, knAdd, knDel, knPick, knClearImg, knView, knField, knOpen, knFilter, knLike, knCm, knCmSend, knCmDraft, knCmDel
   };
+
+  Object.assign(window.SNPremium, rasApi);
 
   // Dibuka dari QR sertifikat: tampilkan hasil cek keaslian walau pengunjung belum masuk.
   try {
