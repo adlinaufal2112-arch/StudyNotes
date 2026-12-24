@@ -525,4 +525,22 @@ async function certVerify(body, res) {
   return res.status(200).json({ valid: true, number, cert: hit.snap });
 }
 
-module.exports = { cert, certVerify, saveIg, igList, igApprove, unlock, submit, myResult, board, adminSummary, finalize, calibrate, toScale, isCorrect, GRACE_MS };
+/* ---------------- Nilai TryOut UTBK milik sendiri (untuk cek rasionalisasi SNBT di Beranda) ---------------- */
+async function myScores(user, body, res) {
+  const email = user.email.toLowerCase();
+  const rs = (await results().where('email', '==', email).get()).docs.map((d) => d.data());
+  const per = {};
+  rs.forEach((r) => { (per[r.itemId] = per[r.itemId] || []).push(r); });
+  const out = [];
+  for (const itemId of Object.keys(per).slice(0, 40)) {
+    const it = await loadItem(itemId);
+    if (!it || it.category !== 'UTBK') continue;
+    const sc = per[itemId].map((r) => Number(r.score)).filter((x) => isFinite(x));
+    if (!sc.length) continue;
+    out.push({ itemId, title: String(it.title || 'TryOut').slice(0, 80), total: Math.round(sc.reduce((a, b) => a + b, 0) / sc.length), subtests: sc.length, deadline: Number(it.deadline || 0) });
+  }
+  out.sort((a, b) => b.deadline - a.deadline);
+  return res.status(200).json({ items: out.slice(0, 10) });
+}
+
+module.exports = { myScores, cert, certVerify, saveIg, igList, igApprove, unlock, submit, myResult, board, adminSummary, finalize, calibrate, toScale, isCorrect, GRACE_MS };
