@@ -12399,9 +12399,10 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const j = RAS.jalur, tab = (id, t) => '<button type="button" class="snp-btn snp-sm' + (j === id ? '' : ' ghost') + '" onclick="SNPremium.rasJalur(\'' + id + '\')">' + t + '</button>';
     const inp = (extra) => '<input class="snp-in" inputmode="decimal" autocomplete="off" ' + extra + ' style="min-width:0">';
     const field = (label, html) => '<label style="display:block;flex:1 1 150px"><span class="snp-sub" style="display:block;margin-bottom:6px;font-size:12px">' + label + '</span>' + html + '</label>';
-    let h = '<div class="snp-sec"><h2 class="snp-h2">Cek rasionalisasi SNBP &amp; SNBT</h2></div>' +
-      '<p class="snp-sub" style="margin-top:6px">Bandingkan nilaimu dengan perkiraan passing grade di 146 PTN seluruh Indonesia. Dihitung dari keketatan resmi SNPMB (kursi ÷ peminat).</p>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' + tab('snbt', 'SNBT (nilai TryOut)') + tab('snbp', 'SNBP (nilai rapor + TKA)') + '</div>';
+    let h = '<div class="snp-sec"><h2 class="snp-h2">Cek peluangmu</h2></div>' +
+      '<p class="snp-sub" style="margin-top:6px">Isi nilai, pilih kampus, lalu lihat hasilnya.</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' + tab('snbt', 'SNBT') + tab('snbp', 'SNBP') + '</div>' +
+      '<h3 class="snp-h2" style="font-size:16px;margin-top:22px">1. Isi nilaimu</h3>';
     if (j === 'snbt') {
       h += '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:14px;align-items:flex-end">' +
         field('Skor TryOut UTBK-mu (200-1000)', inp('id="snpRasTo" placeholder="mis. 620" value="' + esc(RAS.to) + '" oninput="SNPremium.rasSet(\'to\',this.value)"')) +
@@ -12410,16 +12411,16 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + RAS.sem.map((v, i) => field('Rata-rata rapor sem. ' + (i + 1), inp('id="snpRasS' + i + '" placeholder="mis. 88" value="' + esc(v) + '" oninput="SNPremium.rasSem(' + i + ',this.value)"'))).join('') + '</div>' +
         '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px">' + field('Nilai TKA (rata-rata, opsional)', inp('id="snpRasTka" placeholder="mis. 70" value="' + esc(RAS.tka) + '" oninput="SNPremium.rasSet(\'tka\',this.value)"')) + '</div>';
     }
-    h += '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px">' +
-      field('PTN tujuan (ketik nama atau singkatan)', '<input class="snp-in" id="snpRasPtn" list="snpPtnDl" autocomplete="off" placeholder="mis. UI, UGM, Unpad" value="' + esc(RAS.ptnText != null ? RAS.ptnText : (RAS.ptn && rasPtnById(RAS.ptn) ? rasLabel(rasPtnById(RAS.ptn)) : '')) + '" oninput="SNPremium.rasPtn(this.value)" style="min-width:0"><datalist id="snpPtnDl">' + RAS_PTN.map((p) => '<option value="' + esc(rasLabel(p)) + '"></option>').join('') + '</datalist>') +
-      field('Program studi (opsional)', '<input class="snp-in" id="snpRasProdi" list="snpProdiDl" autocomplete="off" placeholder="mis. Akuntansi" value="' + esc(RAS.prodiText != null ? RAS.prodiText : (rasProdiSel() ? rasPLabel(rasProdiSel()) : '')) + '" oninput="SNPremium.rasProdi(this.value)" style="min-width:0"><datalist id="snpProdiDl"></datalist><span id="snpRasProdiSt" class="snp-sub" style="display:block;margin-top:4px;font-size:11.5px"></span>') +
-      field('Peminat prodi', '<select class="snp-in" onchange="SNPremium.rasSet(\'lvl\',this.value)" style="min-width:0"><option value="auto"' + (RAS.lvl === 'auto' ? ' selected' : '') + '>Otomatis dari data prodi</option>' + RAS_LVL.map((x) => '<option value="' + x[0] + '"' + (RAS.lvl === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select>') + '</div>' +
+    h += '<h3 class="snp-h2" style="font-size:16px;margin-top:22px">2. Pilih tujuanmu</h3><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;align-items:flex-start">' +
+      field('Kampus', '<input class="snp-in" id="snpRasPtn" list="snpPtnDl" autocomplete="off" placeholder="mis. UI, UGM, Unpad" value="' + esc(RAS.ptnText != null ? RAS.ptnText : (RAS.ptn && rasPtnById(RAS.ptn) ? rasLabel(rasPtnById(RAS.ptn)) : '')) + '" oninput="SNPremium.rasPtn(this.value)" style="min-width:0"><datalist id="snpPtnDl">' + RAS_PTN.map((p) => '<option value="' + esc(rasLabel(p)) + '"></option>').join('') + '</datalist>') +
+      field('Jurusan (boleh dikosongkan)', '<input class="snp-in" id="snpRasProdi" list="snpProdiDl" autocomplete="off" placeholder="mis. Akuntansi" value="' + esc(RAS.prodiText != null ? RAS.prodiText : (rasProdiSel() ? rasPLabel(rasProdiSel()) : '')) + '" oninput="SNPremium.rasProdi(this.value)" style="min-width:0"><datalist id="snpProdiDl"></datalist><span id="snpRasProdiSt" class="snp-sub" style="display:block;margin-top:4px;font-size:11.5px"></span>') +
+      '</div><details style="margin-top:10px"' + (RAS.lvl === 'auto' ? '' : ' open') + '><summary class="snp-sub" style="cursor:pointer;font-size:12px">Atur tingkat peminat jurusan (tidak wajib)</summary><select class="snp-in" onchange="SNPremium.rasSet(\'lvl\',this.value)" style="margin-top:8px"><option value="auto"' + (RAS.lvl === 'auto' ? ' selected' : '') + '>Otomatis</option>' + RAS_LVL.map((x) => '<option value="' + x[0] + '"' + (RAS.lvl === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select></details>' +
       '<div id="snpRasOut" style="margin-top:16px"></div>' +
       '<details style="margin-top:16px"><summary class="snp-sub" style="cursor:pointer;font-weight:700">Cara hitung dan batasannya</summary><div class="snp-sub" style="margin-top:8px;line-height:1.65">' +
       '<p>Keketatan = kursi ÷ peminat. Kalau yang diterima 5% dari peminat, skor referensinya setara persentil 95 di antara pesaing prodi itu. Sebaran pesaing diasumsikan normal.</p>' +
       '<p style="margin-top:6px"><b>SNBT:</b> titik awal rata-rata UTBK 2025 545,78 dengan simpangan baku 75 (asumsi kami, bukan angka resmi), digeser sesuai tingkat kampus (maks. ±37 poin).</p>' +
       '<p style="margin-top:6px"><b>SNBP:</b> skala rata-rata rapor 0-100 dengan titik awal 86 dan simpangan baku 4,5 (asumsi). Nilai TKA hanya pelengkap: tiap 20 poin di atas atau bawah 60 menambah atau mengurangi 1,5 poin (maks. ±1,5).</p>' +
-      '<p style="margin-top:6px"><b>Peminat prodi:</b> angka keketatan resmi hanya tersedia per PTN. Tingkat peminat prodi mengalikan keketatan itu (kurang diminati ×2,2, favorit ×0,4, sangat favorit ×0,12). Bila kamu memilih prodi, tingkatnya ditentukan otomatis dari peringkat peminat prodi itu dibanding prodi lain di PTN yang sama (data kursi 2024 dan peminat 2023 dari scraping pihak ketiga; peminat di atas 999 tidak tercatat dan diperkirakan sekitar 2.000). Data lama itu <b>tidak</b> dipakai sebagai angka keketatan, hanya untuk membandingkan antarprodi.</p>' +
+      '<p style="margin-top:6px"><b>Peminat prodi:</b> angka keketatan resmi hanya tersedia per PTN. Tingkat peminat prodi mengalikan keketatan itu (kurang diminati ×2,2, favorit ×0,4, sangat favorit ×0,12). Bila kamu memilih prodi, tingkatnya ditentukan otomatis dari peringkat peminat prodi itu dibanding prodi lain di PTN yang sama (kursi 2026 dan peminat 2025 dari kumpulan pihak ketiga). Data itu <b>tidak</b> dipakai sebagai angka keketatan, hanya untuk membandingkan antarprodi.</p>' +
       '<p style="margin-top:6px"><b>Kategori:</b> Aman bila nilaimu ≥ referensi + 0,4 simpangan baku, Kompetitif ≥ -0,2, Berisiko ≥ -0,8, selain itu Sulit.</p>' +
       '<p style="margin-top:6px">Ini perkiraan, <b>bukan passing grade resmi</b>. SNBT tidak punya passing grade resmi dan SNBP tidak diumumkan batas nilainya. Sumber data: SNPMB (snpmb.id), dihimpun Halokampus per 18 November 2026.</p></div></details>';
     return h;
@@ -12432,6 +12433,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' + RAS.scores.map((s) => '<button type="button" class="snp-btn ghost snp-sm" onclick="SNPremium.rasUse(' + Number(s.total) + ')">' + esc(s.title) + ': ' + esc(s.total) + '</button>').join('') + '</div>';
   }
 
+  let rasListOpen = false;
   function rasOut() {
     const el = $('snpRasOut'); if (!el) return;
     const j = RAS.jalur, sc = rasScore(), lvlOf = (l) => (RAS_LVL.find((x) => x[0] === l) || RAS_LVL[1])[1].replace(/ \(.*/, '').toLowerCase();
@@ -12446,27 +12448,28 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const pp = rasPtnById(RAS.ptn);
       h += '<div class="snp-empty">' + esc(pp ? pp[1] : 'PTN ini') + ' tidak membuka jalur ' + (j === 'snbt' ? 'SNBT' : 'SNBP') + ' (atau datanya belum tersedia).</div>';
     } else if (sel) {
-      const col = RAS_CAT[sel.cat][1], dd = sel.d, abs = Math.abs(dd), pr = sel.e.pr, lvlName = lvlOf(sel.e.lvl);
-      const prodiInfo = pr ? '<div class="snp-sub" style="margin-top:12px;font-size:12.5px;line-height:1.6"><b style="color:#f6f0dc">' + esc(rasPLabel(pr)) + '</b> · kursi ' + (j === 'snbp' ? 'SNBP' : 'SNBT') + ' 2026: ' + (pr[j === 'snbp' ? 5 : 2] == null ? 'tidak ada data' : rasFmt(pr[j === 'snbp' ? 5 : 2])) + ' · peminat 2025: ' + (pr[j === 'snbp' ? 6 : 3] == null ? 'tidak ada data' : rasFmt(pr[j === 'snbp' ? 6 : 3])) + '<br>' +
-        (sel.e.src === 'prodi' ? 'Tingkat peminat otomatis: <b>' + esc(lvlName) + '</b>, dibanding prodi lain di PTN ini. Kalau kamu tahu lebih tepat, ubah di pilihan "Peminat prodi".' : sel.e.src === 'nodata' ? 'Prodi ini belum punya riwayat peminat, jadi dihitung sebagai rata-rata.' : 'Kamu memilih tingkat peminat manual (' + esc(lvlName) + '), jadi data prodi tidak dipakai.') + '</div>' : '';
-      h += '<div style="padding:16px 18px;border-radius:18px;border:1px solid ' + col + '66;background:' + col + '14">' +
-        '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><div class="snp-sub" style="font-size:12px">Perkiraan passing grade ' + (j === 'snbt' ? 'SNBT' : 'SNBP') + ' · ' + (pr && sel.e.src === 'prodi' ? esc(pr[0]) : 'prodi ' + esc(lvlName)) + '</div>' +
-        '<div style="font:800 17px/1.3 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc;margin-top:2px">' + esc(sel.p[1]) + '</div></div>' + chip(sel.cat) + '</div>' +
-        '<div style="display:flex;gap:26px;flex-wrap:wrap;margin-top:14px"><div><div class="snp-sub" style="font-size:12px">Perkiraan passing grade</div><div style="font:800 28px/1.1 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc">~' + fmt(sel.r.ref) + '</div></div>' +
-        '<div><div class="snp-sub" style="font-size:12px">Nilaimu</div><div style="font:800 28px/1.1 \'Plus Jakarta Sans\',Inter,sans-serif;color:#f6f0dc">' + fmt(sc.val) + '</div></div>' +
-        '<div><div class="snp-sub" style="font-size:12px">Selisih</div><div style="font:800 28px/1.1 \'Plus Jakarta Sans\',Inter,sans-serif;color:' + col + '">' + (dd >= 0 ? '+' : '-') + fmtD(abs) + '</div></div></div>' +
-        prodiInfo + '<p style="margin-top:12px;color:#e9e4d2;font-size:13.5px;line-height:1.6">' + (sel.r.longgar ? 'Kursi di PTN ini lebih banyak dari peminat tahun lalu, jadi hampir semua pendaftar berpeluang diterima. ' : 'Nilaimu ' + fmt(sc.val) + ' ' + (dd >= 0 ? 'berada ' + fmtD(abs) + ' poin di atas' : 'masih ' + fmtD(abs) + ' poin di bawah') + ' perkiraan passing grade. ') + esc(RAS_TIP[sel.cat]) + '</p>' +
-        '<p class="snp-sub" style="margin-top:8px;font-size:11.5px">' + esc(sc.note) + '. Keketatan ' + (j === 'snbt' ? 'SNBT' : 'SNBP') + ' 2025: ' + rasFmt(sel.r.kPtn * 100, 2) + '% (kursi 2026: ' + rasFmt(j === 'snbt' ? sel.p[7] : sel.p[6]) + '). <b>Perkiraan, bukan passing grade resmi.</b>' + (j === 'snbt' ? ' SNBT tidak punya passing grade resmi.' : '') + '</p></div>';
+      const col = RAS_CAT[sel.cat][1], dd = sel.d, abs = Math.abs(dd), pr = sel.e.pr, snbp = j === 'snbp';
+      const num = (i) => (pr[i] == null ? 'tidak ada data' : rasFmt(pr[i]));
+      const box = (label, val, c) => '<div style="flex:1 1 90px"><div class="snp-sub" style="font-size:12px">' + label + '</div><div style="font-size:24px;font-weight:800;color:' + (c || '#f6f0dc') + '">' + val + '</div></div>';
+      h += '<h3 class="snp-h2" style="font-size:16px;margin:6px 0 10px">3. Hasilmu</h3><div style="padding:18px;border-radius:18px;border:1px solid ' + col + '66;background:' + col + '14">' +
+        '<div style="font-size:30px;font-weight:800;color:' + col + '">' + RAS_CAT[sel.cat][0] + '</div>' +
+        '<div style="color:#f6f0dc;margin-top:2px">' + esc(sel.p[1]) + (pr ? ', ' + esc(rasPLabel(pr)) : '') + '</div>' +
+        '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:14px">' + box('Nilaimu', fmt(sc.val)) + box('Target (perkiraan)', '~' + fmt(sel.r.ref)) + box(dd >= 0 ? 'Lebih' : 'Kurang', fmtD(abs), col) + '</div>' +
+        '<p style="margin-top:12px;color:#e9e4d2;font-size:14px;line-height:1.6">' + (sel.r.longgar ? 'Kursinya lebih banyak dari peminat tahun lalu, jadi peluangmu besar. ' : '') + esc(RAS_TIP[sel.cat]) + '</p>' +
+        '<details style="margin-top:8px"><summary class="snp-sub" style="cursor:pointer;font-size:12px">Lihat rincian</summary><p class="snp-sub" style="margin-top:8px;font-size:12px;line-height:1.7">' +
+        (pr ? 'Kursi 2026: ' + num(snbp ? 5 : 2) + '<br>Peminat 2025: ' + num(snbp ? 6 : 3) + '<br>' : '') +
+        'Keketatan kampus: ' + rasFmt(sel.r.kPtn * 100, 2) + '%<br>' + esc(sc.note) + '</p></details>' +
+        '<p class="snp-sub" style="margin-top:8px;font-size:11.5px">Ini perkiraan, bukan passing grade resmi.</p></div>';
     } else {
-      h += '<div class="snp-empty">Pilih PTN di atas, atau klik salah satu PTN di daftar bawah.</div>';
+      h += '<div class="snp-empty">Pilih kampus di atas untuk melihat hasilmu.</div>';
     }
     // Ringkasan dan daftar semua PTN
     const tabs = [['ALL', 'Semua (' + all.length + ')']].concat(Object.keys(RAS_CAT).map((k) => [k, RAS_CAT[k][0] + ' (' + cnt[k] + ')']));
-    h += '<h3 class="snp-h2" style="font-size:16px;margin-top:20px">Posisi nilaimu di semua PTN</h3>' +
+    h += '<details style="margin-top:18px"' + (rasListOpen ? ' open' : '') + ' ontoggle="SNPremium.rasOpen(this.open)"><summary style="cursor:pointer;font-weight:700;color:#f6f0dc">Bandingkan dengan kampus lain</summary>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">' + tabs.map((t) => '<button type="button" class="snp-btn snp-sm' + (RAS.cat === t[0] ? '' : ' ghost') + '" onclick="SNPremium.rasSet(\'cat\',\'' + t[0] + '\')">' + t[1] + '</button>').join('') + '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><input class="snp-in" id="snpRasQ" placeholder="Cari PTN atau provinsi" value="' + esc(RAS.q) + '" oninput="SNPremium.rasSet(\'q\',this.value)" style="flex:1 1 180px;min-width:0"><select class="snp-in" onchange="SNPremium.rasSet(\'tipe\',this.value)" style="flex:0 0 auto"><option value="ALL">Semua jenis</option>' + Object.keys(rasTipe).map((k) => '<option value="' + k + '"' + (RAS.tipe === k ? ' selected' : '') + '>' + rasTipe[k] + '</option>').join('') + '</select></div>';
     RASC = { all, j, fmt, fmtD, chip };
-    el.innerHTML = h + '<div id="snpRasList" style="margin-top:10px"></div>';
+    el.innerHTML = h + '<div id="snpRasList" style="margin-top:10px"></div></details>';
     rasList();
   }
 
@@ -12516,6 +12519,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     if (RAS.ptn) rasLoadProdi(); else rasProdiFill();
   }
   const rasApi = {
+    rasOpen(v) { rasListOpen = v; },
     rasJalur(j) { RAS.jalur = j === 'snbp' ? 'snbp' : 'snbt'; RAS.cat = 'ALL'; RAS.n = 15; rasSave(); rasMount(); },
     rasSet(k, v) { if (!(k in RAS)) return; RAS[k] = v; if (k === 'cat' || k === 'tipe' || k === 'q') RAS.n = 15; rasSave(); if (k === 'q' || k === 'tipe') rasList(); else rasOut(); },
     rasSem(i, v) { RAS.sem[i] = v; rasSave(); rasOut(); },
