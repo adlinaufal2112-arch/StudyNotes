@@ -12335,7 +12335,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   const rasTipe = { A: 'Akademik', V: 'Vokasi', K: 'PTKIN' };
 
   // Data prodi (file statis /data/prodi-ptn.json, dimuat sekali saat dibutuhkan).
-  // Baris: [nama, jenjang (1=S1, 3=D3, 4=D4), kursi 2024, peminat 2023 (-1 = lebih dari 999), tingkat peminat relatif di PTN-nya (0-3, -1 = belum ada riwayat)].
+  // Baris: [nama, jenjang (1=S1, 3=D3, 4=D4), kursi SNBT 2026, peminat SNBT 2025, tingkat SNBT, kursi SNBP 2026, peminat SNBP 2025, tingkat SNBP]. Tingkat: 0-3, -1 = belum ada riwayat.
   const RASP = { st: 'idle', data: null };
   const RAS_TIER = ['rendah', 'rata', 'favorit', 'sangat'];
   const rasPKey = (r) => r[0] + '|' + r[1];
@@ -12345,7 +12345,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   // Tingkat peminat yang dipakai: pilihan manual, atau otomatis dari data prodi bila prodi dipilih.
   function rasEff(ptnId) {
     if (RAS.lvl !== 'auto') return { lvl: RAS.lvl, src: 'manual', pr: ptnId === RAS.ptn ? rasProdiSel() : null };
-    if (ptnId === RAS.ptn) { const pr = rasProdiSel(); if (pr) return pr[4] >= 0 ? { lvl: RAS_TIER[pr[4]], src: 'prodi', pr } : { lvl: 'rata', src: 'nodata', pr }; }
+    if (ptnId === RAS.ptn) { const pr = rasProdiSel(); if (pr) { const t = pr[RAS.jalur === 'snbp' ? 7 : 4]; return t >= 0 ? { lvl: RAS_TIER[t], src: 'prodi', pr } : { lvl: 'rata', src: 'nodata', pr }; } }
     return { lvl: 'rata', src: 'auto', pr: null };
   }
 
@@ -12447,7 +12447,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       h += '<div class="snp-empty">' + esc(pp ? pp[1] : 'PTN ini') + ' tidak membuka jalur ' + (j === 'snbt' ? 'SNBT' : 'SNBP') + ' (atau datanya belum tersedia).</div>';
     } else if (sel) {
       const col = RAS_CAT[sel.cat][1], dd = sel.d, abs = Math.abs(dd), pr = sel.e.pr, lvlName = lvlOf(sel.e.lvl);
-      const prodiInfo = pr ? '<div class="snp-sub" style="margin-top:12px;font-size:12.5px;line-height:1.6"><b style="color:#f6f0dc">' + esc(rasPLabel(pr)) + '</b> · kursi SNBT 2024: ' + rasFmt(pr[2]) + ' · peminat 2023: ' + (pr[3] < 0 ? 'lebih dari 999' : rasFmt(pr[3])) + '<br>' +
+      const prodiInfo = pr ? '<div class="snp-sub" style="margin-top:12px;font-size:12.5px;line-height:1.6"><b style="color:#f6f0dc">' + esc(rasPLabel(pr)) + '</b> · kursi ' + (j === 'snbp' ? 'SNBP' : 'SNBT') + ' 2026: ' + (pr[j === 'snbp' ? 5 : 2] == null ? 'tidak ada data' : rasFmt(pr[j === 'snbp' ? 5 : 2])) + ' · peminat 2025: ' + (pr[j === 'snbp' ? 6 : 3] == null ? 'tidak ada data' : rasFmt(pr[j === 'snbp' ? 6 : 3])) + '<br>' +
         (sel.e.src === 'prodi' ? 'Tingkat peminat otomatis: <b>' + esc(lvlName) + '</b>, dibanding prodi lain di PTN ini. Kalau kamu tahu lebih tepat, ubah di pilihan "Peminat prodi".' : sel.e.src === 'nodata' ? 'Prodi ini belum punya riwayat peminat, jadi dihitung sebagai rata-rata.' : 'Kamu memilih tingkat peminat manual (' + esc(lvlName) + '), jadi data prodi tidak dipakai.') + '</div>' : '';
       h += '<div style="padding:16px 18px;border-radius:18px;border:1px solid ' + col + '66;background:' + col + '14">' +
         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><div class="snp-sub" style="font-size:12px">Perkiraan passing grade ' + (j === 'snbt' ? 'SNBT' : 'SNBP') + ' · ' + (pr && sel.e.src === 'prodi' ? esc(pr[0]) : 'prodi ' + esc(lvlName)) + '</div>' +
