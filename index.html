@@ -12399,7 +12399,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const j = RAS.jalur, tab = (id, t) => '<button type="button" class="snp-btn snp-sm' + (j === id ? '' : ' ghost') + '" onclick="SNPremium.rasJalur(\'' + id + '\')">' + t + '</button>';
     const inp = (extra) => '<input class="snp-in" inputmode="decimal" autocomplete="off" ' + extra + ' style="min-width:0">';
     const field = (label, html) => '<label style="display:block;flex:1 1 150px"><span class="snp-sub" style="display:block;margin-bottom:6px;font-size:12px">' + label + '</span>' + html + '</label>';
-    let h = '<div class="snp-sec"><h2 class="snp-h2">Cek peluangmu</h2></div>' +
+    let h = '<style>.snp-in[id^="snpRas"]:focus{outline:none;border-color:#c9a24b;box-shadow:0 0 0 2px rgba(201,162,75,.45),0 0 18px rgba(201,162,75,.55)}</style>' +
+      '<div class="snp-sec"><h2 class="snp-h2" style="text-shadow:0 0 18px rgba(201,162,75,.6)">Cek peluangmu</h2></div>' +
       '<p class="snp-sub" style="margin-top:6px">Isi nilai, pilih kampus, lalu lihat hasilnya.</p>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' + tab('snbt', 'SNBT') + tab('snbp', 'SNBP') + '</div>' +
       '<h3 class="snp-h2" style="font-size:16px;margin-top:22px">1. Isi nilaimu</h3>';
@@ -12451,8 +12452,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       const col = RAS_CAT[sel.cat][1], dd = sel.d, abs = Math.abs(dd), pr = sel.e.pr, snbp = j === 'snbp';
       const num = (i) => (pr[i] == null ? 'tidak ada data' : rasFmt(pr[i]));
       const box = (label, val, c) => '<div style="flex:1 1 90px"><div class="snp-sub" style="font-size:12px">' + label + '</div><div style="font-size:24px;font-weight:800;color:' + (c || '#f6f0dc') + '">' + val + '</div></div>';
-      h += '<h3 class="snp-h2" style="font-size:16px;margin:6px 0 10px">3. Hasilmu</h3><div style="padding:18px;border-radius:18px;border:1px solid ' + col + '66;background:' + col + '14">' +
-        '<div style="font-size:30px;font-weight:800;color:' + col + '">' + RAS_CAT[sel.cat][0] + '</div>' +
+      h += '<h3 class="snp-h2" style="font-size:16px;margin:6px 0 10px">3. Hasilmu</h3><div style="padding:18px;border-radius:18px;border:1px solid ' + col + 'aa;background:radial-gradient(circle at top left,' + col + '33,' + col + '0d 70%);box-shadow:0 0 28px ' + col + '55,inset 0 0 18px ' + col + '22">' +
+        '<div style="font-size:30px;font-weight:800;color:' + col + ';text-shadow:0 0 16px ' + col + '99">' + RAS_CAT[sel.cat][0] + '</div>' +
         '<div style="color:#f6f0dc;margin-top:2px">' + esc(sel.p[1]) + (pr ? ', ' + esc(rasPLabel(pr)) : '') + '</div>' +
         '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:14px">' + box('Nilaimu', fmt(sc.val)) + box('Target (perkiraan)', '~' + fmt(sel.r.ref)) + box(dd >= 0 ? 'Lebih' : 'Kurang', fmtD(abs), col) + '</div>' +
         '<p style="margin-top:12px;color:#e9e4d2;font-size:14px;line-height:1.6">' + (sel.r.longgar ? 'Kursinya lebih banyak dari peminat tahun lalu, jadi peluangmu besar. ' : '') + esc(RAS_TIP[sel.cat]) + '</p>' +
