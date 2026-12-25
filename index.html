@@ -12017,6 +12017,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
 .snp-tab{flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 16px;border:0;border-radius:13px;background:transparent;color:#b9c4b4;font:700 13px "Plus Jakarta Sans",Inter,sans-serif;cursor:pointer;white-space:nowrap}
 .snp-tab[aria-selected=true]{background:linear-gradient(135deg,#f6e4a6,#c9a24b);color:#2a1d02}
 .snp-tab i{width:16px;height:16px}
+.snp-wrap .snp-trysw{display:flex;width:max-content;margin:16px auto 0}
 .snp-jn{display:inline-flex;gap:4px;padding:4px;margin-top:18px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(201,162,75,.3)}
 .snp-jn button{padding:8px 26px;border:0;border-radius:10px;background:transparent;color:#cdd6c8;font:800 13px "Plus Jakarta Sans",Inter,sans-serif;cursor:pointer}
 .snp-jn button[aria-pressed=true]{background:linear-gradient(135deg,#f6e4a6,#c9a24b);color:#2a1d02}
@@ -12183,7 +12184,10 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
   const COG = ['LOTS', 'MOTS', 'HOTS'];
   const cogOf = (i) => { const v = String((i && i.cog) || '').toUpperCase(); return COG.includes(v) ? v : ''; };
   const codeOf = (i) => (i && i.code ? String(i.code) : 'BS-' + String((i && i.id) || '').replace(/^PI-/, '').toUpperCase().slice(-5));
-  const tabsFor = () => TABS.filter((t) => !(t[0] === 'utbk' && S.jn === 'SMP'));
+  const isTryTab = (k) => k === 'tka' || k === 'utbk';
+  const tabsFor = () => TABS.filter((t) => t[0] !== 'utbk').map((t) => (t[0] === 'tka' ? ['tryout', 'TryOut', t[2]] : t));
+  // Pilihan TKA/UTBK di dalam tab TryOut (SMP hanya punya TKA).
+  const trySwitch = () => (!isTryTab(S.tab) || S.jn === 'SMP' ? '' : '<div class="snp-jn snp-trysw" role="group" aria-label="Pilih jenis TryOut">' + ['tka', 'utbk'].map((k) => '<button type="button" aria-pressed="' + (S.tab === k) + '" onclick="SNPremium.tab(\'' + k + '\')">TryOut ' + k.toUpperCase() + '</button>').join('') + '</div>');
 
   /* ---------- Tenggat TryOut: waktu WIB, jam server, panggilan API ---------- */
   let skew = 0; // selisih jam server dan jam perangkat (diperbarui tiap panggilan API)
@@ -12289,11 +12293,10 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const cnt = (f) => all.filter(f).length, kn = knUnseen();
     const quick = [
       ['soal', 'Bank Soal', 'library', cnt((i) => i.type === 'soal') + ' paket'],
-      ['tka', 'TryOut TKA', 'timer', cnt((i) => i.type === 'tryout' && i.category === 'TKA') + ' TryOut'],
-      ['utbk', 'TryOut UTBK', 'timer', cnt((i) => i.type === 'tryout' && i.category === 'UTBK') + ' TryOut'],
+      ['tryout', 'TryOut', 'timer', cnt((i) => i.type === 'tryout' && (i.category === 'TKA' || (S.jn === 'SMA' && i.category === 'UTBK'))) + ' TryOut'],
       ['video', 'Video Belajar', 'circle-play', cnt((i) => i.type === 'video') + ' video'],
       ['knowledge', 'KNOWLEDGE', 'newspaper', kn > 0 ? kn + ' info baru' : 'Berita & info']
-    ].filter((q) => !(q[0] === 'utbk' && S.jn === 'SMP'));
+    ];
     const sec = (title, tab, list, empty) => '<div class="snp-sec"><h2 class="snp-h2">' + title + '</h2>' + (tab ? '<button type="button" class="snp-btn ghost snp-sm" onclick="SNPremium.tab(\'' + tab + '\')">Lihat semua</button>' : '') + '</div>' +
       (list.length ? '<div class="snp-grid">' + list.map(card).join('') + '</div>' : (empty ? '<div class="snp-empty" style="margin-top:12px">' + empty + '</div>' : ''));
     const tryTab = tries.some((i) => i.category === 'UTBK') && S.jn === 'SMA' && !tries.some((i) => i.category === 'TKA') ? 'utbk' : 'tka';
@@ -12399,11 +12402,11 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     const j = RAS.jalur, tab = (id, t) => '<button type="button" class="snp-btn snp-sm' + (j === id ? '' : ' ghost') + '" onclick="SNPremium.rasJalur(\'' + id + '\')">' + t + '</button>';
     const inp = (extra) => '<input class="snp-in" inputmode="decimal" autocomplete="off" ' + extra + ' style="min-width:0">';
     const field = (label, html) => '<label style="display:block;flex:1 1 150px"><span class="snp-sub" style="display:block;margin-bottom:6px;font-size:12px">' + label + '</span>' + html + '</label>';
-    let h = '<style>.snp-in[id^="snpRas"]:focus{outline:none;border-color:#c9a24b;box-shadow:0 0 0 2px rgba(201,162,75,.45),0 0 18px rgba(201,162,75,.55)}</style>' +
-      '<div class="snp-sec"><h2 class="snp-h2" style="text-shadow:0 0 18px rgba(201,162,75,.6)">Cek peluangmu</h2></div>' +
+    let h = '<style>.snp-in[id^="snpRas"]:focus{outline:none;border-color:#c9a24b;box-shadow:0 0 0 2px rgba(201,162,75,.45),0 0 18px rgba(201,162,75,.55)}#snpRas{position:relative;padding:clamp(16px,3vw,32px);border-radius:28px;border:2px solid #e9cf86;background:radial-gradient(120% 60% at 50% 0,#2b3a1c 0,#10241a 55%,#0b1b14 100%);animation:rasGlow 3s ease-in-out infinite alternate}@keyframes rasGlow{from{box-shadow:0 0 16px rgba(233,207,134,.25)}to{box-shadow:0 0 38px rgba(233,207,134,.55)}}@media (prefers-reduced-motion:reduce){#snpRas{animation:none;box-shadow:0 0 24px rgba(233,207,134,.35)}}#snpRas .snp-sec{margin-top:0}#snpRas .ras-title{font-size:clamp(24px,4vw,32px)!important;color:#f6e4a6!important;text-shadow:0 0 18px rgba(233,207,134,.6)}#snpRas .ras-step{margin-top:16px;padding:16px;border-radius:18px;background:rgba(0,0,0,.28);border:1px solid rgba(233,207,134,.28)}#snpRas .ras-step h3{margin:0!important;color:#f6e4a6}#snpRas .snp-in{width:100%;max-width:none;box-sizing:border-box}</style>' +
+      '<div class="snp-sec"><h2 class="snp-h2 ras-title">Cek peluangmu</h2></div>' +
       '<p class="snp-sub" style="margin-top:6px">Isi nilai, pilih kampus, lalu lihat hasilnya.</p>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' + tab('snbt', 'SNBT') + tab('snbp', 'SNBP') + '</div>' +
-      '<h3 class="snp-h2" style="font-size:16px;margin-top:22px">1. Isi nilaimu</h3>';
+      '<div class="ras-step"><h3 class="snp-h2" style="font-size:16px;margin-top:22px">1. Isi nilaimu</h3>';
     if (j === 'snbt') {
       h += '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:14px;align-items:flex-end">' +
         field('Skor TryOut UTBK-mu (200-1000)', inp('id="snpRasTo" placeholder="mis. 620" value="' + esc(RAS.to) + '" oninput="SNPremium.rasSet(\'to\',this.value)"')) +
@@ -12412,11 +12415,11 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + RAS.sem.map((v, i) => field('Rata-rata rapor sem. ' + (i + 1), inp('id="snpRasS' + i + '" placeholder="mis. 88" value="' + esc(v) + '" oninput="SNPremium.rasSem(' + i + ',this.value)"'))).join('') + '</div>' +
         '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px">' + field('Nilai TKA (rata-rata, opsional)', inp('id="snpRasTka" placeholder="mis. 70" value="' + esc(RAS.tka) + '" oninput="SNPremium.rasSet(\'tka\',this.value)"')) + '</div>';
     }
-    h += '<h3 class="snp-h2" style="font-size:16px;margin-top:22px">2. Pilih tujuanmu</h3><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;align-items:flex-start">' +
+    h += '</div><div class="ras-step"><h3 class="snp-h2" style="font-size:16px;margin-top:22px">2. Pilih tujuanmu</h3><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;align-items:flex-start">' +
       field('Kampus', '<input class="snp-in" id="snpRasPtn" list="snpPtnDl" autocomplete="off" placeholder="mis. UI, UGM, Unpad" value="' + esc(RAS.ptnText != null ? RAS.ptnText : (RAS.ptn && rasPtnById(RAS.ptn) ? rasLabel(rasPtnById(RAS.ptn)) : '')) + '" oninput="SNPremium.rasPtn(this.value)" style="min-width:0"><datalist id="snpPtnDl">' + RAS_PTN.map((p) => '<option value="' + esc(rasLabel(p)) + '"></option>').join('') + '</datalist>') +
       field('Jurusan (boleh dikosongkan)', '<input class="snp-in" id="snpRasProdi" list="snpProdiDl" autocomplete="off" placeholder="mis. Akuntansi" value="' + esc(RAS.prodiText != null ? RAS.prodiText : (rasProdiSel() ? rasPLabel(rasProdiSel()) : '')) + '" oninput="SNPremium.rasProdi(this.value)" style="min-width:0"><datalist id="snpProdiDl"></datalist><span id="snpRasProdiSt" class="snp-sub" style="display:block;margin-top:4px;font-size:11.5px"></span>') +
       '</div><details style="margin-top:10px"' + (RAS.lvl === 'auto' ? '' : ' open') + '><summary class="snp-sub" style="cursor:pointer;font-size:12px">Atur tingkat peminat jurusan (tidak wajib)</summary><select class="snp-in" onchange="SNPremium.rasSet(\'lvl\',this.value)" style="margin-top:8px"><option value="auto"' + (RAS.lvl === 'auto' ? ' selected' : '') + '>Otomatis</option>' + RAS_LVL.map((x) => '<option value="' + x[0] + '"' + (RAS.lvl === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select></details>' +
-      '<div id="snpRasOut" style="margin-top:16px"></div>' +
+      '</div><div id="snpRasOut" style="margin-top:16px"></div>' +
       '<details style="margin-top:16px"><summary class="snp-sub" style="cursor:pointer;font-weight:700">Cara hitung dan batasannya</summary><div class="snp-sub" style="margin-top:8px;line-height:1.65">' +
       '<p>Keketatan = kursi ÷ peminat. Kalau yang diterima 5% dari peminat, skor referensinya setara persentil 95 di antara pesaing prodi itu. Sebaran pesaing diasumsikan normal.</p>' +
       '<p style="margin-top:6px"><b>SNBT:</b> titik awal rata-rata UTBK 2025 545,78 dengan simpangan baku 75 (asumsi kami, bukan angka resmi), digeser sesuai tingkat kampus (maks. ±37 poin).</p>' +
@@ -12550,7 +12553,8 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
       (adm ? '<div style="margin-top:18px"><button class="snp-btn ghost" onclick="openAdminDashboard();switchAdminTab(\'premium\')">Kelola Premium</button></div>' : '') +
       '</section>' +
       '<div class="snp-tabs" role="tablist" aria-label="Konten premium">' + tabsFor().map((t) =>
-        '<button class="snp-tab" role="tab" aria-selected="' + (S.tab === t[0]) + '" onclick="SNPremium.tab(\'' + t[0] + '\')"><i data-lucide="' + t[2] + '"></i>' + t[1] + (t[0] === 'knowledge' ? knDotHtml() : '') + '</button>').join('') + '</div>' +
+        '<button class="snp-tab" role="tab" aria-selected="' + (S.tab === t[0] || (t[0] === 'tryout' && isTryTab(S.tab))) + '" onclick="SNPremium.tab(\'' + t[0] + '\')"><i data-lucide="' + t[2] + '"></i>' + t[1] + (t[0] === 'knowledge' ? knDotHtml() : '') + '</button>').join('') + '</div>' +
+      trySwitch() +
       (S.tab === 'beranda' ? berandaHtml(u) : S.tab === 'knowledge' ? knowledgeHtml() : S.tab === 'soal'
         ? '<div class="snp-tools"><input class="snp-in" type="search" id="snpQ" placeholder="Cari materi, judul, atau kode (contoh: BS-MTK-01)" value="' + esc(S.code) + '" oninput="SNPremium.setCode(this.value)" autocomplete="off" spellcheck="false" aria-label="Cari Bank Soal"><button type="button" class="snp-btn" style="flex:0 0 auto" onclick="SNPremium.bankRank()">Peringkat</button></div>'
         : '<div class="snp-tools"><input class="snp-in" type="search" id="snpQ" placeholder="Cari judul atau mata pelajaran" value="' + esc(S.q) + '" oninput="SNPremium.setQ(this.value)">' +
@@ -14804,7 +14808,7 @@ body.sn-premium #mobileNavBtnProfile{color:#b8913a}
     open: openItem,
     bankEditor, bankRank, bankResults,
     scrollPlans() { const e = $('snpPlans'); if (e) e.scrollIntoView({ behavior: 'smooth' }); },
-    tab(t) { S.tab = t; S.subj = 'ALL'; kn.open = false; if (t === 'knowledge') knEnter(); renderPage(); },
+    tab(t) { if (t === 'tryout') t = S.jn === 'SMA' && S.lastTry === 'utbk' ? 'utbk' : 'tka'; if (t === 'tka' || t === 'utbk') S.lastTry = t; S.tab = t; S.subj = 'ALL'; kn.open = false; if (t === 'knowledge') knEnter(); renderPage(); },
     setQ(v) { S.q = v; renderGrid(false); },
     setCode(v) { S.code = v; renderGrid(false); },
     jn(v) { S.jn = v === 'SMP' ? 'SMP' : 'SMA'; try { localStorage.setItem('sn_prem_jn', S.jn); } catch (e) {} if (S.jn === 'SMP' && S.tab === 'utbk') S.tab = 'tka'; S.subj = 'ALL'; renderPage(); },
